@@ -1,6 +1,6 @@
 {
   "metadata": {
-    "schema_version": "rebus.posture.v1",
+    "schema_version": "rebis.posture.v1",
     "name": "open-home",
     "side": "side-a",
     "archetype": "feminine",

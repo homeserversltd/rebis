@@ -4,12 +4,12 @@ Waybar module:
 
 ```jsonc
 "custom/land-guard": {
-  "exec": "/usr/local/bin/rebus status",
+  "exec": "/usr/local/bin/rebis status",
   "return-type": "json",
   "interval": 5,
   "format": "{}",
-  "on-click": "/usr/local/bin/rebus toggle",
-  "on-click-right": "/usr/local/bin/rebus receipt",
+  "on-click": "/usr/local/bin/rebis toggle",
+  "on-click-right": "/usr/local/bin/rebis receipt",
   "tooltip": true
 }
 ```
@@ -21,4 +21,4 @@ Display states:
 
 There is no third Rebis posture. If Tailscale is not ready, an armored request leaves the firewall unchanged and reports `failed_dimension: "secure-membrane"`. `tailscale_running` reports Tailscale readiness separately from the observed firewall posture.
 
-The widget reads runtime table truth plus the last-cast receipt. If the runtime table disappeared after reboot while the last successful cast was armored, status remains live-truth `LOCAL` and reports `replay_needed:true`; startup must run `rebus boot` to replay the last-cast posture. The current receipt path is configurable with `REBIS_STATE_DIR` and defaults to `/var/lib/rebis/receipts/latest.json`.
+The widget reads runtime table truth plus the last-cast receipt. If the runtime table disappeared after reboot while the last successful cast was armored, status remains live-truth `LOCAL` and reports `replay_needed:true`; startup must run `rebis boot` to replay the last-cast posture. The current receipt path is configurable with `REBIS_STATE_DIR` and defaults to `/var/lib/rebis/receipts/latest.json`.

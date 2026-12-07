@@ -3,7 +3,7 @@ use crate::postures::{self, Posture, Step};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub const SECRET_REDACTION: &str = "[REDACTED]";
-pub const SCHEMA: &str = "rebus.receipt.v1";
+pub const SCHEMA: &str = "rebis.receipt.v1";
 
 #[derive(Clone, Debug)]
 pub struct Receipt {
@@ -183,5 +183,5 @@ fn transition_id(action: &str, desired: Posture) -> String {
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_secs();
-    format!("rebus-{}-{}-{}", action, desired.canonical(), now)
+    format!("rebis-{}-{}-{}", action, desired.canonical(), now)
 }

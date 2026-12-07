@@ -2,7 +2,7 @@
 
 # Rebis
 
-**Take your HomeTV on the road without trusting hotel Wi-Fi.** Rebis is a single, zero-dependency Rust binary (`rebus`) that holds an appliance in one of two declared network postures — open at home, or locked to Tailscale everywhere else — and never falls back to direct traffic in silence.
+**Take your HomeTV on the road without trusting hotel Wi-Fi.** Rebis is a single, zero-dependency Rust binary (`rebis`) that holds an appliance in one of two declared network postures — open at home, or locked to Tailscale everywhere else — and never falls back to direct traffic in silence.
 
 ## Why Rebis exists
 
@@ -24,32 +24,32 @@ Rebis puts the firewall in charge instead. In armored mode, an `nftables` kill-s
 - **`open-home`** (`local`, `feminine`) — Removes only `table inet rebis_armored`. Works on any network, leaves other firewall tables untouched, and never starts, stops, or reconfigures Tailscale.
 - **`armored-wild`** (`armored`, `masculine`) — Requires a running Tailscale interface, loads the `nftables` kill-switch membrane, and rejects all outbound traffic outside `tailscale0` (plus established/related flows, loopback, IPv6 link-local, and DHCP UDP 67/68).
 
-Rebis does not enroll or connect Tailscale for you; `rebus local` is always the explicit way to lift the armored membrane.
+Rebis does not enroll or connect Tailscale for you; `rebis local` is always the explicit way to lift the armored membrane.
 
 ## Quick look
 
 ```bash
 # Inspect live posture, last cast, replay state, and Tailscale status as JSON
-rebus status
+rebis status
 
 # Preview the ordered steps without changing the firewall
-rebus plan armored
+rebis plan armored
 
 # Switch posture or flip between open-home and armored-wild
-rebus armored
-rebus local
-rebus toggle
+rebis armored
+rebis local
+rebis toggle
 
 # Read the latest transition receipt or replay the last cast after boot
-rebus receipt
-rebus boot
+rebis receipt
+rebis boot
 ```
 
 State receipts live under `/var/lib/rebis/receipts/latest.json` by default (override with `--state-dir PATH`). Build from source with:
 
 ```bash
 cargo build --release --locked
-# -> target/release/rebus
+# -> target/release/rebis
 ```
 
 ## Part of the Sovereign 3

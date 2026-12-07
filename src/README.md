@@ -1,6 +1,6 @@
-# Rebus Rust core band
+# Rebis Rust core band
 
-This root band is the Rust implementation face for Rebus.
+This root band is the Rust implementation face for Rebis.
 
 The root keeps the CLI, receipt, and state machinery thin. Posture-specific technology belongs below the ordered child spine:
 

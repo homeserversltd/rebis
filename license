@@ -6,7 +6,7 @@ License text copyright © 2017 MariaDB Corporation Ab, All Rights Reserved.
 "Business Source License" is a trademark of MariaDB Corporation Ab.
 
 Licensor: HOMESERVER LLC
-Licensed Work: Rebis / Rebus network posture engine for HOMESERVER appliances (this repository only)
+Licensed Work: Rebis network posture engine for HOMESERVER appliances (this repository only)
 Additional Use Grant: None
 Change Date: Three years after each version's release date. Each version is
 identified by its `version` value in `Cargo.toml`.

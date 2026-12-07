@@ -1,6 +1,6 @@
 # Postures band
 
-This band is the visible registry for the two Rebus sides.
+This band is the visible registry for the two Rebis sides.
 
 Ordered children:
 

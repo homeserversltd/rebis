@@ -49,7 +49,7 @@ mod tests {
             .duration_since(UNIX_EPOCH)
             .unwrap_or_default()
             .as_nanos();
-        path.push(format!("rebus-test-{now}"));
+        path.push(format!("rebis-test-{now}"));
         path
     }
 

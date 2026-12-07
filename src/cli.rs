@@ -40,7 +40,7 @@ pub fn run() -> Result<(), String> {
             print_help();
             Ok(())
         }
-        other => Err(format!("unknown command {other:?}; use `rebus help`")),
+        other => Err(format!("unknown command {other:?}; use `rebis help`")),
     }
 }
 
@@ -201,6 +201,6 @@ fn print_help() {
         })
         .collect::<Vec<_>>()
         .join(",");
-    println!("rebus status|receipt|boot|replay|restore|plan <local|armored|toggle>|local|armored|feminine|masculine|toggle [--state-dir PATH]");
+    println!("rebis status|receipt|boot|replay|restore|plan <local|armored|toggle>|local|armored|feminine|masculine|toggle [--state-dir PATH]");
     println!("registered_postures={registered}");
 }

@@ -1,8 +1,8 @@
 [package]
-name = "rebus"
+name = "rebis"
 version = "0.1.0"
 edition = "2021"
-description = "Rebus/Rebis posture engine for open-home and armored-wild machine states"
+description = "Rebis posture engine for open-home and armored-wild machine states"
 license-file = "license"
 
 [dependencies]

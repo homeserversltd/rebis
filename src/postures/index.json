@@ -1,8 +1,8 @@
 {
   "metadata": {
-    "schema_version": "rebus.band.v1",
+    "schema_version": "rebis.band.v1",
     "name": "postures",
-    "description": "Ordered posture registry for Rebus side A and side B."
+    "description": "Ordered posture registry for Rebis side A and side B."
   },
   "children": ["open_home", "armored_wild"],
   "config": {

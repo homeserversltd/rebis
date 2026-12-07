@@ -1,6 +1,6 @@
 {
   "metadata": {
-    "schema_version": "rebus.armament.v1",
+    "schema_version": "rebis.armament.v1",
     "name": "allow-native-lan",
     "dimension": "firewall"
   },

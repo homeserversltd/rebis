@@ -1,6 +1,6 @@
 {
   "metadata": {
-    "schema_version": "rebus.armament.v1",
+    "schema_version": "rebis.armament.v1",
     "name": "prove-secure-membrane",
     "dimension": "secure-membrane"
   },

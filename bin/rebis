@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 repo_dir="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
-if [ -x "$repo_dir/target/release/rebus" ]; then
-  exec "$repo_dir/target/release/rebus" "$@"
+if [ -x "$repo_dir/target/release/rebis" ]; then
+  exec "$repo_dir/target/release/rebis" "$@"
 fi
-if [ -x "$repo_dir/target/debug/rebus" ]; then
-  exec "$repo_dir/target/debug/rebus" "$@"
+if [ -x "$repo_dir/target/debug/rebis" ]; then
+  exec "$repo_dir/target/debug/rebis" "$@"
 fi
 exec cargo run --quiet --manifest-path "$repo_dir/Cargo.toml" -- "$@"
