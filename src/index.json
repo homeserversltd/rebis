@@ -1,0 +1,14 @@
+{
+  "metadata": {
+    "schema_version": "rebus.band.v1",
+    "name": "rebus-rust-core",
+    "description": "Root Rust core band. Thin CLI face delegates posture registration to child bands."
+  },
+  "children": ["postures"],
+  "paths": {
+    "entry": "main.rs",
+    "cli": "cli.rs",
+    "receipt": "receipt.rs",
+    "state": "state.rs"
+  }
+}

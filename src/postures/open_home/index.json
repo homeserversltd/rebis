@@ -1,0 +1,19 @@
+{
+  "metadata": {
+    "schema_version": "rebus.posture.v1",
+    "name": "open-home",
+    "side": "side-a",
+    "archetype": "feminine",
+    "description": "HomeTV open posture: remove the Rebis firewall restriction without changing Tailscale."
+  },
+  "children": ["firewall"],
+  "config": {
+    "aliases": [
+      "open",
+      "home",
+      "feminine",
+      "local"
+    ],
+    "dimensions": ["firewall"]
+  }
+}

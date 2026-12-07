@@ -1,0 +1,13 @@
+{
+  "metadata": {
+    "schema_version": "rebus.armament.v1",
+    "name": "deny-native-egress",
+    "dimension": "firewall"
+  },
+  "children": [],
+  "config": {
+    "command_shape": "nft: install inet rebis_armored with tailscale0 and the declared output exceptions",
+    "verify": "inet rebis_armored present and Tailscale still running",
+    "safe_mode": true
+  }
+}

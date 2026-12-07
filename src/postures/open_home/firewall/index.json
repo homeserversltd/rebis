@@ -1,0 +1,13 @@
+{
+  "metadata": {
+    "schema_version": "rebus.armament.v1",
+    "name": "allow-native-lan",
+    "dimension": "firewall"
+  },
+  "children": [],
+  "config": {
+    "command_shape": "nft: remove inet rebis_armored",
+    "verify": "inet rebis_armored absent; Tailscale left untouched",
+    "safe_mode": true
+  }
+}

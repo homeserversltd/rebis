@@ -1,0 +1,8 @@
+[package]
+name = "rebus"
+version = "0.1.0"
+edition = "2021"
+description = "Rebus/Rebis posture engine for open-home and armored-wild machine states"
+license = "MIT"
+
+[dependencies]

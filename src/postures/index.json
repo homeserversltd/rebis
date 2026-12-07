@@ -1,0 +1,13 @@
+{
+  "metadata": {
+    "schema_version": "rebus.band.v1",
+    "name": "postures",
+    "description": "Ordered posture registry for Rebus side A and side B."
+  },
+  "children": ["open_home", "armored_wild"],
+  "config": {
+    "canonical_postures": ["open-home", "armored-wild"],
+    "side_a": "open_home",
+    "side_b": "armored_wild"
+  }
+}

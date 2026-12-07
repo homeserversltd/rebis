@@ -1,0 +1,13 @@
+{
+  "metadata": {
+    "schema_version": "rebus.armament.v1",
+    "name": "prove-secure-membrane",
+    "dimension": "secure-membrane"
+  },
+  "children": [],
+  "config": {
+    "command_shape": "observe tailscaled.service, tailscale0, and tailscale status --json before changing nftables",
+    "verify": "tailscaled.service active, tailscale0 present, and BackendState is Running",
+    "safe_mode": true
+  }
+}

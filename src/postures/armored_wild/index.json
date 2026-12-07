@@ -1,0 +1,21 @@
+{
+  "metadata": {
+    "schema_version": "rebus.posture.v1",
+    "name": "armored-wild",
+    "side": "side-b",
+    "archetype": "masculine",
+    "description": "HomeTV armored posture: require Tailscale and restrict native egress."
+  },
+  "children": ["secure_membrane", "firewall"],
+  "config": {
+    "aliases": [
+      "armored",
+      "armor",
+      "wild",
+      "masculine",
+      "closed",
+      "closed-off"
+    ],
+    "dimensions": ["secure-membrane", "firewall"]
+  }
+}
