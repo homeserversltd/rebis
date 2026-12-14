@@ -12,6 +12,12 @@ pub fn run() -> Result<(), String> {
         .unwrap_or_else(|| PathBuf::from("/var/lib/rebis"));
     let command = args.first().map(String::as_str).unwrap_or("status");
     match command {
+        "version" => {
+            let marker = std::hint::black_box(env!("REBIS_LIVENESS_MARKER"));
+            let sha = &marker["rebis.liveness.v1".len()..];
+            println!("{{\"binary\":\"rebis\",\"source_sha\":\"{sha}\"}}");
+            Ok(())
+        }
         "status" => print_status(&state_dir),
         "receipt" => print_receipt(&state_dir),
         "boot" | "replay" | "restore" | "restore-last" => replay_last_cast(&state_dir),
