@@ -20,7 +20,9 @@ pub fn run() -> Result<(), String> {
         }
         "status" => print_status(&state_dir),
         "receipt" => print_receipt(&state_dir),
-        "boot" | "replay" | "restore" | "restore-last" => replay_last_cast(&state_dir),
+        "boot" | "replay" | "restore" | "restore-last" => {
+            transition_from(&state_dir, "boot-replay", None)
+        }
         "plan" => {
             let posture_arg = args.get(1).map(String::as_str).unwrap_or("toggle");
             let current = current_posture();
@@ -33,15 +35,12 @@ pub fn run() -> Result<(), String> {
             Ok(())
         }
         "open-home" | "open" | "home" | "feminine" | "local" => {
-            transition(&state_dir, "local", Posture::OpenHome)
+            transition_from(&state_dir, "local", Some(Posture::OpenHome))
         }
         "armored-wild" | "armored" | "armor" | "wild" | "masculine" | "closed" | "closed-off" => {
-            transition(&state_dir, "armored", Posture::ArmoredWild)
+            transition_from(&state_dir, "armored", Some(Posture::ArmoredWild))
         }
-        "toggle" => {
-            let current = current_posture();
-            transition_from(&state_dir, "toggle", current.opposite(), current)
-        }
+        "toggle" => transition_from(&state_dir, "toggle", None),
         "help" | "--help" | "-h" => {
             print_help();
             Ok(())
@@ -50,17 +49,20 @@ pub fn run() -> Result<(), String> {
     }
 }
 
-fn transition(state_dir: &Path, action: &str, desired: Posture) -> Result<(), String> {
-    let previous = current_posture();
-    transition_from(state_dir, action, desired, previous)
-}
-
 fn transition_from(
     state_dir: &Path,
     action: &str,
-    desired: Posture,
-    previous: Posture,
+    desired: Option<Posture>,
 ) -> Result<(), String> {
+    let _lock = state::lock_transition(state_dir)?;
+    let previous = current_posture();
+    let desired = desired.unwrap_or_else(|| {
+        if action == "boot-replay" {
+            last_cast_posture(state_dir).unwrap_or(Posture::OpenHome)
+        } else {
+            previous.opposite()
+        }
+    });
     let mut receipt = receipt::build(action, desired, previous, true, state_dir);
     if receipt.failed_dimension.as_deref() == Some("firewall") {
         // A post-apply failure can leave armor installed. Report what is still observable.
@@ -94,12 +96,6 @@ fn current_posture() -> Posture {
 
 fn last_cast_posture(state_dir: &Path) -> Option<Posture> {
     state::read_current_posture(state_dir)
-}
-
-fn replay_last_cast(state_dir: &Path) -> Result<(), String> {
-    let desired = last_cast_posture(state_dir).unwrap_or(Posture::OpenHome);
-    let live = current_posture();
-    transition_from(state_dir, "boot-replay", desired, live)
 }
 
 fn print_status(state_dir: &Path) -> Result<(), String> {

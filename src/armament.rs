@@ -1,5 +1,4 @@
 use crate::postures::Step;
-use std::env;
 use std::io::Write;
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -14,6 +13,7 @@ const ARMORED_RULESET: &str = r#"table inet rebis_armored {
     ip6 daddr fe80::/10 accept
     udp dport { 67, 68 } accept
     oifname "tailscale0" accept
+    meta mark & 0x00080000 == 0x00080000 accept
     reject with icmpx type admin-prohibited
   }
 }
@@ -118,10 +118,6 @@ pub(crate) fn prove_secure_membrane() -> StepResult {
 }
 
 pub(crate) fn apply_armored_nftables() -> StepResult {
-    if test_no_nft() {
-        return StepResult::verified("firewall:test-simulated-rebis-armored-table-via-tailscale0");
-    }
-
     // Replace any prior Rebis rules in one transaction, with no unarmored gap.
     if !run_nft_stdin(&format!("{REMOVE_ARMORED_TABLE}{ARMORED_RULESET}")) {
         return StepResult::refused("firewall:nftables-armored-apply-failed");
@@ -136,10 +132,6 @@ pub(crate) fn apply_armored_nftables() -> StepResult {
 }
 
 pub(crate) fn apply_open_home_nftables() -> StepResult {
-    if test_no_nft() {
-        return StepResult::verified("firewall:test-simulated-local-table-removal");
-    }
-
     if !run_nft_stdin(REMOVE_ARMORED_TABLE) {
         return StepResult::refused("firewall:nftables-local-removal-failed");
     }
@@ -153,16 +145,10 @@ pub(crate) fn apply_open_home_nftables() -> StepResult {
 }
 
 pub fn tailscale_running() -> bool {
-    match env::var("REBIS_TEST_TAILSCALE_RUNNING").as_deref() {
-        Ok("1" | "true" | "yes" | "on") => true,
-        Ok("0" | "false" | "no" | "off") => false,
-        _ => {
-            succeeds("systemctl", &["is-active", "--quiet", "tailscaled.service"])
-                && succeeds("ip", &["link", "show", "dev", "tailscale0"])
-                && command_stdout(Command::new("tailscale").args(["status", "--json"]))
-                    .is_some_and(|status| tailscale_status_running(&status))
-        }
-    }
+    succeeds("systemctl", &["is-active", "--quiet", "tailscaled.service"])
+        && succeeds("ip", &["link", "show", "dev", "tailscale0"])
+        && command_stdout(Command::new("tailscale").args(["status", "--json"]))
+            .is_some_and(|status| tailscale_status_running(&status))
 }
 
 fn tailscale_status_running(status_json: &str) -> bool {
@@ -207,12 +193,6 @@ fn tailscale_status_running(status_json: &str) -> bool {
 }
 
 pub fn armored_table_present() -> Option<bool> {
-    if env_flag("REBIS_TEST_ARMORED_TABLE_PRESENT") {
-        return Some(true);
-    }
-    if test_no_nft() {
-        return Some(false);
-    }
     nft_tables().map(|tables| has_table(&tables, ARMORED_TABLE))
 }
 
@@ -271,12 +251,4 @@ fn succeeds(program: &str, args: &[&str]) -> bool {
         .stderr(Stdio::null())
         .status()
         .is_ok_and(|status| status.success())
-}
-
-fn test_no_nft() -> bool {
-    env_flag("REBIS_TEST_NO_NFT")
-}
-
-fn env_flag(name: &str) -> bool {
-    matches!(env::var(name).as_deref(), Ok("1" | "true" | "yes" | "on"))
 }

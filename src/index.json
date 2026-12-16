@@ -8,6 +8,7 @@
   "paths": {
     "entry": "main.rs",
     "cli": "cli.rs",
+    "armament": "armament.rs",
     "receipt": "receipt.rs",
     "state": "state.rs"
   }
