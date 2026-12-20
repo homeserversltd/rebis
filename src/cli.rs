@@ -64,7 +64,7 @@ pub fn run() -> Result<(), String> {
             if state_dir.is_some() {
                 return Err("duplicate flag --state-dir".to_string());
             }
-            let value = input.next().filter(|value| !value.is_empty() && !value.starts_with('-'))
+            let value = input.next().filter(|value| !value.is_empty() && !value.starts_with("--") && value != "-h")
                 .ok_or_else(|| "missing value for --state-dir".to_string())?;
             state_dir = Some(PathBuf::from(value));
         } else {
