@@ -68,8 +68,8 @@ impl Posture {
 
 pub fn parse(value: &str) -> Result<Posture, String> {
     match value {
-        "open-home" | "open" | "home" | "feminine" | "local" => Ok(Posture::OpenHome),
-        "armored-wild" | "armored" | "armor" | "wild" | "masculine" | "closed" | "closed-off" => {
+        "open-home" | "local" => Ok(Posture::OpenHome),
+        "armored-wild" | "armored" => {
             Ok(Posture::ArmoredWild)
         }
         other => Err(format!(
@@ -104,9 +104,7 @@ mod tests {
 
     #[test]
     fn aliases_parse_to_two_canonical_postures() {
-        assert_eq!(parse("feminine").unwrap(), Posture::OpenHome);
         assert_eq!(parse("local").unwrap(), Posture::OpenHome);
-        assert_eq!(parse("masculine").unwrap(), Posture::ArmoredWild);
         assert_eq!(parse("armored").unwrap(), Posture::ArmoredWild);
         assert!(parse(&format!("{}-{}", "lab", "lock")).is_err());
         assert!(parse("open-home-pending-check-in").is_err());

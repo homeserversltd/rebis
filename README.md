@@ -21,8 +21,8 @@ Rebis puts the firewall in charge instead. In armored mode, an `nftables` kill-s
 
 ## Two declared postures
 
-- **`open-home`** (`local`, `feminine`) — Removes only `table inet rebis_armored`. Works on any network, leaves other firewall tables untouched, and never starts, stops, or reconfigures Tailscale.
-- **`armored-wild`** (`armored`, `masculine`) — Requires a running Tailscale interface, loads the `nftables` kill-switch membrane, and rejects all outbound traffic outside `tailscale0` (plus established/related flows, loopback, IPv6 link-local, and DHCP UDP 67/68).
+- **`open-home`** (`local`) — Removes only `table inet rebis_armored`. Works on any network, leaves other firewall tables untouched, and never starts, stops, or reconfigures Tailscale.
+- **`armored-wild`** (`armored`) — Requires a running Tailscale interface, loads the `nftables` kill-switch membrane, and rejects all outbound traffic outside `tailscale0` (plus established/related flows, loopback, IPv6 link-local, and DHCP UDP 67/68).
 
 Rebis does not enroll or connect Tailscale for you; `rebis local` is always the explicit way to lift the armored membrane.
 

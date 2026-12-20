@@ -1,51 +1,123 @@
-use crate::postures::{self, Posture};
+use crate::postures::Posture;
 use crate::{armament, receipt, state};
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+#[derive(Clone, Copy)]
+enum CommandKind {
+    Version,
+    Status,
+    Receipt,
+    Boot,
+    Plan,
+    Posture(Posture),
+    Toggle,
+    Help,
+}
+
+struct Command {
+    name: &'static str,
+    aliases: &'static [&'static str],
+    description: &'static str,
+    kind: CommandKind,
+}
+
+struct CommandTable {
+    state_dir_flag: &'static str,
+    commands: &'static [Command],
+}
+
+// One seat for command dispatch, posture choices, and navigation.
+const COMMANDS: CommandTable = CommandTable { state_dir_flag: "--state-dir", commands: &[
+    Command { name: "status", aliases: &[], description: "observe live posture", kind: CommandKind::Status },
+    Command { name: "receipt", aliases: &[], description: "read the latest receipt", kind: CommandKind::Receipt },
+    Command { name: "boot", aliases: &[], description: "restore the last cast", kind: CommandKind::Boot },
+    Command { name: "plan", aliases: &[], description: "preview a posture or toggle", kind: CommandKind::Plan },
+    Command { name: "open-home", aliases: &["local"], description: "remove the Rebis firewall", kind: CommandKind::Posture(Posture::OpenHome) },
+    Command { name: "armored-wild", aliases: &["armored"], description: "apply the armored posture", kind: CommandKind::Posture(Posture::ArmoredWild) },
+    Command { name: "toggle", aliases: &[], description: "switch to the opposite posture", kind: CommandKind::Toggle },
+    Command { name: "version", aliases: &[], description: "show the source revision", kind: CommandKind::Version },
+    Command { name: "help", aliases: &["--help", "-h"], description: "show this guide", kind: CommandKind::Help },
+] };
+
+fn lookup(name: &str) -> Option<&'static Command> {
+    COMMANDS.commands.iter().find(|command| command.name == name || command.aliases.contains(&name))
+}
+
+pub fn valid_commands() -> Vec<&'static str> {
+    COMMANDS.commands.iter().flat_map(|command| std::iter::once(command.name).chain(command.aliases.iter().copied())).collect()
+}
+
+pub fn valid_postures() -> Vec<&'static str> {
+    COMMANDS.commands.iter().filter(|command| matches!(command.kind, CommandKind::Posture(_)))
+        .flat_map(|command| std::iter::once(command.name).chain(command.aliases.iter().copied()))
+        .chain(std::iter::once("toggle")).collect()
+}
+
 pub fn run() -> Result<(), String> {
-    let mut args: Vec<String> = env::args().skip(1).collect();
-    let state_dir = take_value_flag(&mut args, "--state-dir")
-        .map(PathBuf::from)
-        .or_else(|| env::var_os("REBIS_STATE_DIR").map(PathBuf::from))
+    let mut args = Vec::new();
+    let mut input = env::args().skip(1);
+    let mut state_dir = None;
+    while let Some(arg) = input.next() {
+        if arg == COMMANDS.state_dir_flag {
+            if state_dir.is_some() {
+                return Err("duplicate flag --state-dir".to_string());
+            }
+            let value = input.next().filter(|value| !value.is_empty() && !value.starts_with('-'))
+                .ok_or_else(|| "missing value for --state-dir".to_string())?;
+            state_dir = Some(PathBuf::from(value));
+        } else {
+            args.push(arg);
+        }
+    }
+    let state_dir = state_dir.or_else(|| env::var_os("REBIS_STATE_DIR").map(PathBuf::from))
         .unwrap_or_else(|| PathBuf::from("/var/lib/rebis"));
-    let command = args.first().map(String::as_str).unwrap_or("status");
-    match command {
-        "version" => {
+    let Some(name) = args.first() else {
+        print_herma();
+        return Ok(());
+    };
+    let command = lookup(name).ok_or_else(|| format!("unknown command or flag {name:?}"))?;
+    let max_args = if matches!(command.kind, CommandKind::Plan) { 2 } else { 1 };
+    if args.len() > max_args {
+        return Err(format!("unexpected argument {:?}", args[max_args]));
+    }
+    if let Some(arg) = args.get(1) {
+        if arg.starts_with('-') {
+            return Err(format!("unknown flag {arg:?}"));
+        }
+    }
+    match command.kind {
+        CommandKind::Version => {
             let marker = std::hint::black_box(env!("REBIS_LIVENESS_MARKER"));
             let sha = &marker["rebis.liveness.v1".len()..];
             println!("{{\"binary\":\"rebis\",\"source_sha\":\"{sha}\"}}");
             Ok(())
         }
-        "status" => print_status(&state_dir),
-        "receipt" => print_receipt(&state_dir),
-        "boot" | "replay" | "restore" | "restore-last" => {
-            transition_from(&state_dir, "boot-replay", None)
-        }
-        "plan" => {
+        CommandKind::Status => print_status(&state_dir),
+        CommandKind::Receipt => print_receipt(&state_dir),
+        CommandKind::Boot => transition_from(&state_dir, "boot-replay", None),
+        CommandKind::Plan => {
             let posture_arg = args.get(1).map(String::as_str).unwrap_or("toggle");
-            let current = current_posture();
-            let desired = if posture_arg == "toggle" {
-                current.opposite()
+            let selected = if posture_arg == "toggle" {
+                None
             } else {
-                postures::parse(posture_arg)?
+                match lookup(posture_arg).map(|command| command.kind) {
+                    Some(CommandKind::Posture(posture)) => Some(posture),
+                    _ => return Err(format!("unknown posture {posture_arg:?}")),
+                }
             };
+            let current = current_posture();
+            let desired = selected.unwrap_or_else(|| current.opposite());
             print_receipt_payload(&receipt::build("plan", desired, current, false, &state_dir));
             Ok(())
         }
-        "open-home" | "open" | "home" | "feminine" | "local" => {
-            transition_from(&state_dir, "local", Some(Posture::OpenHome))
+        CommandKind::Posture(posture) => {
+            let action = match posture { Posture::OpenHome => "local", Posture::ArmoredWild => "armored" };
+            transition_from(&state_dir, action, Some(posture))
         }
-        "armored-wild" | "armored" | "armor" | "wild" | "masculine" | "closed" | "closed-off" => {
-            transition_from(&state_dir, "armored", Some(Posture::ArmoredWild))
-        }
-        "toggle" => transition_from(&state_dir, "toggle", None),
-        "help" | "--help" | "-h" => {
-            print_help();
-            Ok(())
-        }
-        other => Err(format!("unknown command {other:?}; use `rebis help`")),
+        CommandKind::Toggle => transition_from(&state_dir, "toggle", None),
+        CommandKind::Help => { print_help(); Ok(()) }
     }
 }
 
@@ -166,10 +238,17 @@ fn print_receipt(state_dir: &Path) -> Result<(), String> {
             Ok(())
         }
         Err(_) => {
+            let state_arg = format!("'{}'", state_dir.to_string_lossy().replace('\'', "'\\''"));
+            let plan = format!("rebis plan open-home --state-dir {state_arg}");
+            let commands = valid_commands().iter().map(|value| receipt::json_string(value)).collect::<Vec<_>>().join(",");
+            let postures = valid_postures().iter().map(|value| receipt::json_string(value)).collect::<Vec<_>>().join(",");
             println!(
-                "{{\"ok\":false,\"schema\":\"{}\",\"action\":\"receipt\",\"current_posture\":\"open-home\",\"reason\":\"no-receipt-local-default\",\"secret_material\":\"{}\"}}",
+                "{{\"ok\":false,\"schema\":\"{}\",\"action\":\"receipt\",\"current_posture\":\"open-home\",\"reason\":\"no-receipt-local-default\",\"secret_material\":\"{}\",\"valid_commands\":[{}],\"valid_postures\":[{}],\"next_commands\":[\"rebis help\",{}]}}",
                 receipt::SCHEMA,
-                receipt::SECRET_REDACTION
+                receipt::SECRET_REDACTION,
+                commands,
+                postures,
+                receipt::json_string(&plan)
             );
             std::process::exit(1);
         }
@@ -180,29 +259,27 @@ fn print_receipt_payload(receipt_value: &receipt::Receipt) {
     println!("{}", receipt::to_json(receipt_value));
 }
 
-fn take_value_flag(args: &mut Vec<String>, flag: &str) -> Option<String> {
-    let pos = args.iter().position(|arg| arg == flag)?;
-    args.remove(pos);
-    if pos < args.len() {
-        Some(args.remove(pos))
-    } else {
-        None
-    }
+fn print_herma() {
+    println!("Rebis selects and observes network postures.");
+    println!("Commands: {}", valid_commands().join(" "));
+    println!("Postures: {}", valid_postures().join(" "));
+    println!("Run `rebis help` for guidance.");
 }
 
 fn print_help() {
-    let registered = postures::registered_postures()
-        .iter()
-        .map(|posture| {
-            format!(
-                "{}:{}:{}",
-                posture.side(),
-                posture.archetype(),
-                posture.canonical()
-            )
-        })
-        .collect::<Vec<_>>()
-        .join(",");
-    println!("rebis status|receipt|boot|replay|restore|plan <local|armored|toggle>|local|armored|feminine|masculine|toggle [--state-dir PATH]");
-    println!("registered_postures={registered}");
+    println!("Rebis selects and observes network postures.");
+    println!("Transitions change the Rebis firewall; plans do not.");
+    println!();
+    println!("Commands:");
+    for command in COMMANDS.commands {
+        let aliases = if command.aliases.is_empty() { String::new() } else { format!(" ({})", command.aliases.join(", ")) };
+        println!("  {}{}  {}", command.name, aliases, command.description);
+    }
+    println!("Postures for plan: {}", valid_postures().join(", "));
+    println!("  {} PATH  choose the receipt directory", COMMANDS.state_dir_flag);
+    println!();
+    println!("Runs:");
+    println!("  rebis version");
+    println!("  rebis plan armored-wild");
+    println!("  rebis status");
 }

@@ -98,11 +98,15 @@ pub fn to_json(receipt: &Receipt) -> String {
 }
 
 pub fn error_json(err: &str) -> String {
+    let commands = crate::cli::valid_commands().iter().map(|value| json_string(value)).collect::<Vec<_>>().join(",");
+    let postures = crate::cli::valid_postures().iter().map(|value| json_string(value)).collect::<Vec<_>>().join(",");
     format!(
-        "{{\"ok\":false,\"schema\":\"{}\",\"action\":\"error\",\"error\":{},\"current_posture\":\"open-home\",\"secret_material\":\"{}\"}}",
+        "{{\"ok\":false,\"schema\":\"{}\",\"action\":\"error\",\"error\":{},\"secret_material\":\"{}\",\"valid_commands\":[{}],\"valid_postures\":[{}],\"next_commands\":[\"rebis help\",\"rebis version\"]}}",
         SCHEMA,
         json_string(err),
-        SECRET_REDACTION
+        SECRET_REDACTION,
+        commands,
+        postures
     )
 }
 

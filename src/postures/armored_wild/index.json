@@ -9,12 +9,7 @@
   "children": ["secure_membrane", "firewall"],
   "config": {
     "aliases": [
-      "armored",
-      "armor",
-      "wild",
-      "masculine",
-      "closed",
-      "closed-off"
+      "armored"
     ],
     "dimensions": ["secure-membrane", "firewall"]
   }

@@ -9,9 +9,6 @@
   "children": ["firewall"],
   "config": {
     "aliases": [
-      "open",
-      "home",
-      "feminine",
       "local"
     ],
     "dimensions": ["firewall"]
