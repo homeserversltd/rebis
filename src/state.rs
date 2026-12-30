@@ -155,6 +155,10 @@ fn stored_deed_value(deed: StoredDeed) -> Result<Value, String> {
         .ok_or_else(|| "stored applied steps are not a bounded native projection".to_string())?;
     let verified_facts = project_facts(&facts)
         .ok_or_else(|| "stored verified facts are not a bounded native projection".to_string())?;
+    let has_fact = |token| verified_facts.as_array().into_iter().flatten()
+        .any(|fact| fact.as_str() == Some(token));
+    let previous = (!has_fact(receipt::PREVIOUS_UNAVAILABLE)).then_some(previous);
+    let current = (!has_fact(receipt::CURRENT_UNAVAILABLE)).then_some(current);
     for (name, value) in [
         ("action", deed.action.as_str()),
         ("transition_id", deed.transition_id.as_str()),
@@ -172,10 +176,9 @@ fn stored_deed_value(deed: StoredDeed) -> Result<Value, String> {
             ensure_bounded(name, value)?;
         }
     }
-    Ok(json!({
+    let mut value = json!({
         "action": deed.action,
         "applied_steps": applied_steps,
-        "current_posture": current.canonical(),
         "desired_archetype": desired.archetype(),
         "desired_posture": desired.canonical(),
         "desired_side": desired.side(),
@@ -185,12 +188,13 @@ fn stored_deed_value(deed: StoredDeed) -> Result<Value, String> {
         "mode": deed.mode,
         "mutation_performed": mutation_performed,
         "ok": ok,
-        "previous_posture": previous.canonical(),
         "rollback_or_fail_closed_result": deed.rollback_result,
         "schema": receipt::SCHEMA,
         "transition_id": deed.transition_id,
         "verified_facts": verified_facts,
-    }))
+    });
+    receipt::project_observed_postures(&mut value, previous, current);
+    Ok(value)
 }
 
 fn integer_bool(value: i64, field: &str) -> Result<bool, String> {
@@ -593,8 +597,10 @@ impl Run {
                 params![
                     fields.action,
                     fields.desired.canonical(),
-                    fields.previous.canonical(),
-                    fields.current.canonical(),
+                    // Keep the existing two-value columns. The facts record
+                    // which slots are unavailable and mask them on readback.
+                    fields.previous.unwrap_or(fields.desired).canonical(),
+                    fields.current.unwrap_or(fields.desired).canonical(),
                     fields.transition_id,
                     fields.ok,
                     fields.mutation_performed,
@@ -629,8 +635,8 @@ impl Run {
 struct DeedFields {
     action: String,
     desired: Posture,
-    previous: Posture,
-    current: Posture,
+    previous: Option<Posture>,
+    current: Option<Posture>,
     transition_id: String,
     ok: bool,
     mutation_performed: bool,
@@ -665,6 +671,7 @@ fn deed_fields(value: &Value) -> Result<DeedFields, String> {
             _ => Err(format!("native receipt field {key} is not string-or-null")),
         }
     };
+    let observed = |key| object.get(key).map(|_| string(key).and_then(|name| parse_stored_posture(&name))).transpose();
     let bool_field = |key: &str| -> Result<bool, String> {
         object
             .get(key)
@@ -690,8 +697,8 @@ fn deed_fields(value: &Value) -> Result<DeedFields, String> {
     Ok(DeedFields {
         action: string("action")?,
         desired: parse_stored_posture(&string("desired_posture")?)?,
-        previous: parse_stored_posture(&string("previous_posture")?)?,
-        current: parse_stored_posture(&string("current_posture")?)?,
+        previous: observed("previous_posture")?,
+        current: observed("current_posture")?,
         transition_id: string("transition_id")?,
         ok: bool_field("ok")?,
         mutation_performed: bool_field("mutation_performed")?,

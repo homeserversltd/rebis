@@ -70,7 +70,9 @@ pub fn run() -> Result<i32, String> {
     } else { arg };
     let answer = dispatch(&state_dir, verb, arg)?;
     println!("{}", answer.payload);
-    Ok(i32::from(!answer.ok))
+    // Native status also feeds Waybar: a displayable unavailable state is a
+    // successful render, even when the Alkahest observation is refused.
+    Ok(i32::from(!answer.ok && verb != "status"))
 }
 
 struct Answer {
@@ -115,15 +117,19 @@ fn dispatch(state_dir: &Path, verb: &str, arg: Option<&str>) -> Result<Answer, S
         "status" => status(state_dir),
         "receipt" => latest_receipt(state_dir),
         "plan" => {
-            let observed = observed_posture();
-            let current = observed.unwrap_or(Posture::OpenHome);
+            let probe = observed_posture();
+            let observed = probe.as_ref().ok().copied();
             let desired = match arg {
-                None | Some("toggle") => current.opposite(),
+                None | Some("toggle") => toggle_target(observed),
                 Some("open-home") => Posture::OpenHome,
                 Some("armored-wild") => Posture::ArmoredWild,
                 _ => return Err("invalid-target-posture".into()),
             };
-            Ok(Answer::transition(&receipt::build("plan", desired, current, false, state_dir), observed.is_some()))
+            let mut result = receipt::build("plan", desired, observed, false, state_dir);
+            if let Err(error) = probe {
+                result.verified_facts.push(format!("firewall:pre-probe-error: {error}"));
+            }
+            Ok(Answer::transition(&result, observed.is_some()))
         }
         "boot" => transition(state_dir, "boot-replay", None),
         "open-home" => transition(state_dir, "local", Some(Posture::OpenHome)),
@@ -214,21 +220,30 @@ fn canonical(envelope: Option<Value>, result: Result<Answer, &'static str>) -> i
 fn transition(state_dir: &Path, action: &str, desired: Option<Posture>) -> Result<Answer, String> {
     let _lock = state::lock_transition(state_dir)?;
     let started = Instant::now();
-    let observed = observed_posture();
-    let previous = observed.unwrap_or(Posture::OpenHome);
+    let probe = observed_posture();
+    let observed = probe.as_ref().ok().copied();
     let last = state::read_latest(state_dir)?.cast;
     let desired = desired.unwrap_or_else(|| {
-        if action == "boot-replay" { last.unwrap_or(Posture::OpenHome) } else { previous.opposite() }
+        if action == "boot-replay" { last.unwrap_or(Posture::OpenHome) } else { toggle_target(observed) }
     });
     let id = receipt::transition_id(action, desired);
-    let (run, interruptions) = state::start_run(state_dir, &id, action, previous, desired, last)?;
+    let (run, interruptions) = state::start_run(state_dir, &id, action, observed.or(last).unwrap_or(desired), desired, last)?;
     for interruption in interruptions {
         hyalos::reflect(&interruption.id, &interruption.action, interruption.desired.canonical(),
             false, Some("interrupted-run"), 0);
     }
-    let mut result = receipt::build_with_id(action, desired, previous, true, state_dir, id);
+    let mut result = receipt::build_with_id(action, desired, observed, true, state_dir, id);
+    if let Err(error) = probe {
+        result.verified_facts.push(format!("firewall:pre-probe-error: {error}"));
+    }
     if result.failed_dimension.as_deref() == Some("firewall") {
-        if let Some(live) = observed_posture() { result.current_posture = live; }
+        result.current_posture = match observed_posture() {
+            Ok(live) => Some(live),
+            Err(error) => {
+                result.verified_facts.push(format!("firewall:post-probe-error: {error}"));
+                None
+            }
+        };
     }
     run.settle(&result)?;
     hyalos::reflect(&result.transition_id, action, desired.canonical(), result.ok,
@@ -236,47 +251,59 @@ fn transition(state_dir: &Path, action: &str, desired: Option<Posture>) -> Resul
     Ok(Answer::transition(&result, observed.is_some()))
 }
 
-fn observed_posture() -> Option<Posture> {
+fn toggle_target(observed: Option<Posture>) -> Posture {
+    observed.map_or(Posture::ArmoredWild, Posture::opposite)
+}
+
+fn observed_posture() -> Result<Posture, armament::CommandError> {
     armament::armored_table_present().map(|armored| {
         if armored { Posture::ArmoredWild } else { Posture::OpenHome }
     })
 }
 
 fn status(state_dir: &Path) -> Result<Answer, String> {
-    let observed = observed_posture();
-    let posture = observed.unwrap_or(Posture::OpenHome);
+    let probe = observed_posture();
+    let observed = probe.as_ref().ok().copied();
+    let available = observed.is_some();
     let latest = state::read_latest(state_dir)?;
     let last_cast = latest.cast;
-    let replay_needed = last_cast.is_some_and(|last| last != posture);
-    let tailscale_running = armament::tailscale_running();
+    let replay_needed = last_cast.zip(observed).is_some_and(|(last, live)| last != live);
+    let tailscale_running = armament::tailscale_running().is_ok();
     let last = latest.receipt.unwrap_or(Value::Null);
-    let failed_note = if last["ok"].as_bool() == Some(false) && posture == Posture::OpenHome {
+    let failed_note = if last["ok"].as_bool() == Some(false) && observed != Some(Posture::ArmoredWild) {
         format!("\nlast refused transition: {}", last["failed_dimension"].as_str().unwrap_or_default())
     } else { String::new() };
     let replay_note = if let Some(last) = last_cast {
-        if observed.is_none() {
-            format!("\nlast cast: {}; firewall state unavailable", last.canonical())
+        if !available {
+            format!("\nlast cast: {}; replay need unknown", last.canonical())
         } else if replay_needed {
             format!("\nlast cast: {}; boot replay needed", last.canonical())
         } else {
             format!("\nlast cast: {}; live posture matches", last.canonical())
         }
-    } else { "\nlast cast: none; local default".to_owned() };
-    let firewall_note = if observed.is_none() && last_cast.is_none() { "\nfirewall state unavailable" } else { "" };
+    } else { "\nlast cast: none".to_owned() };
     let tailscale_note = if tailscale_running { "running" } else { "not ready" };
-    let tooltip = format!("Rebis: {}\n{}{}{}\nTailscale: {}{}", posture.display(), posture.human(),
-        replay_note, firewall_note, tailscale_note, failed_note);
-    let mut answer = Answer::new(json!({"class": posture.css_class(), "last_posture": last_cast.map(Posture::canonical),
-        "posture": posture.canonical(), "replay_needed": replay_needed,
-        "tailscale_running": tailscale_running, "text": format!("⚗ {}", posture.display()), "tooltip": tooltip}));
-    answer.observed = json!({"firewall_state_available": observed.is_some()});
+    let (posture, class, display, detail) = match observed {
+        Some(posture) => (posture.canonical(), posture.css_class(), posture.display(), posture.human()),
+        None => ("unknown", "unavailable", "UNAVAILABLE", "firewall state unavailable"),
+    };
+    let tooltip = format!("Rebis: {display}\n{detail}{replay_note}\nTailscale: {tailscale_note}{failed_note}");
+    let mut answer = Answer::new(json!({"class": class, "last_posture": last_cast.map(Posture::canonical),
+        "posture": posture, "firewall_state_available": available, "replay_needed": replay_needed,
+        "tailscale_running": tailscale_running, "text": format!("⚗ {display}"), "tooltip": tooltip}));
+    answer.observed = json!({"firewall_state_available": available});
+    if let Err(error) = probe {
+        answer.ok = false;
+        answer.signal = Some("firewall-state-unavailable");
+        answer.observed["firewall_diagnostic"] = json!(error.to_string());
+    }
     Ok(answer)
 }
 
 fn latest_receipt(state_dir: &Path) -> Result<Answer, String> {
     if let Some(latest) = state::read_latest(state_dir)?.receipt { return Ok(Answer::new(latest)); }
     let state_arg = format!("'{}'", state_dir.to_string_lossy().replace('\'', "'\\''"));
-    let payload = json!({"ok":false, "schema":receipt::SCHEMA, "action":"receipt", "current_posture":"open-home",
+    let payload = json!({"ok":false, "schema":receipt::SCHEMA, "action":"receipt",
         "reason":"no-receipt-local-default", "valid_commands":valid_commands(), "valid_postures":valid_postures(),
         "next_commands":["rebis help".to_owned(), format!("rebis plan open-home --state-dir {state_arg}")]});
     Ok(Answer { ok: false, signal: Some("no-receipt-local-default"), ..Answer::new(payload) })

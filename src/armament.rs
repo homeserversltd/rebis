@@ -1,7 +1,10 @@
 use crate::postures::Step;
-use std::io::Write;
-use std::path::Path;
-use std::process::{Command, Stdio};
+use std::fmt;
+use std::io::{self, Read, Write};
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+use std::process::{Command, ExitStatus, Stdio};
+use std::thread;
 
 const ARMORED_TABLE: &str = "rebis_armored";
 const REMOVE_ARMORED_TABLE: &str = "destroy table inet rebis_armored\n";
@@ -38,15 +41,20 @@ impl ExecutionContext {
 pub struct StepResult {
     verified: bool,
     fact: &'static str,
+    diagnostic: Option<CommandError>,
 }
 
 impl StepResult {
     fn verified(fact: &'static str) -> Self {
-        Self { verified: true, fact }
+        Self { verified: true, fact, diagnostic: None }
     }
 
     fn refused(fact: &'static str) -> Self {
-        Self { verified: false, fact }
+        Self { verified: false, fact, diagnostic: None }
+    }
+
+    fn failed(fact: &'static str, error: CommandError) -> Self {
+        Self { verified: false, fact, diagnostic: Some(error) }
     }
 }
 
@@ -98,6 +106,9 @@ pub fn run_transition(
 
         let result = child.apply_live();
         transition.facts.push(result.fact.to_string());
+        if let Some(error) = result.diagnostic {
+            transition.facts.push(format!("{dimension}:command-error: {error}"));
+        }
         if !result.verified {
             transition.ok = false;
             transition.failed_step = Some(name.to_string());
@@ -110,145 +121,168 @@ pub fn run_transition(
 }
 
 pub(crate) fn prove_secure_membrane() -> StepResult {
-    if tailscale_running() {
-        StepResult::verified("secure-membrane:tailscale-running-on-tailscale0")
-    } else {
-        StepResult::refused("secure-membrane:tailscale-not-running;armored-refused-before-firewall")
+    match tailscale_running() {
+        Ok(()) => StepResult::verified("secure-membrane:tailscale-running-on-tailscale0"),
+        Err(error) => StepResult::failed("secure-membrane:tailscale-not-running;armored-refused-before-firewall", error),
     }
 }
 
 pub(crate) fn apply_armored_nftables() -> StepResult {
     // Replace any prior Rebis rules in one transaction, with no unarmored gap.
-    if !run_nft_stdin(&format!("{REMOVE_ARMORED_TABLE}{ARMORED_RULESET}")) {
-        return StepResult::refused("firewall:nftables-armored-apply-failed");
+    if let Err(error) = run_nft_stdin(&format!("{REMOVE_ARMORED_TABLE}{ARMORED_RULESET}")) {
+        return StepResult::failed("firewall:nftables-armored-apply-failed", error);
     }
-    if !nft_tables().is_some_and(|tables| has_table(&tables, ARMORED_TABLE)) {
-        return StepResult::refused("firewall:rebis-armored-table-not-confirmed");
+    match armored_table_present() {
+        Ok(true) => {}
+        Ok(false) => return StepResult::refused("firewall:rebis-armored-table-not-confirmed"),
+        Err(error) => return StepResult::failed("firewall:rebis-armored-table-not-confirmed", error),
     }
-    if !tailscale_running() {
-        return StepResult::refused("firewall:rebis-armored-table-present-but-tailscale-not-running");
+    if let Err(error) = tailscale_running() {
+        return StepResult::failed("firewall:rebis-armored-table-present-but-tailscale-not-running", error);
     }
     StepResult::verified("firewall:rebis-armored-table-present-and-tailscale-running")
 }
 
 pub(crate) fn apply_open_home_nftables() -> StepResult {
-    if !run_nft_stdin(REMOVE_ARMORED_TABLE) {
-        return StepResult::refused("firewall:nftables-local-removal-failed");
+    if let Err(error) = run_nft_stdin(REMOVE_ARMORED_TABLE) {
+        return StepResult::failed("firewall:nftables-local-removal-failed", error);
     }
-    match nft_tables() {
-        Some(tables) if !has_table(&tables, ARMORED_TABLE) => {
-            StepResult::verified("firewall:rebis-armored-table-absent")
-        }
-        Some(_) => StepResult::refused("firewall:rebis-table-still-present"),
-        None => StepResult::refused("firewall:nftables-table-inventory-unavailable"),
+    match armored_table_present() {
+        Ok(false) => StepResult::verified("firewall:rebis-armored-table-absent"),
+        Ok(true) => StepResult::refused("firewall:rebis-table-still-present"),
+        Err(error) => StepResult::failed("firewall:nftables-table-inventory-unavailable", error),
     }
 }
 
-pub fn tailscale_running() -> bool {
-    succeeds("systemctl", &["is-active", "--quiet", "tailscaled.service"])
-        && succeeds("ip", &["link", "show", "dev", "tailscale0"])
-        && command_stdout(Command::new("tailscale").args(["status", "--json"]))
-            .is_some_and(|status| tailscale_status_running(&status))
+pub(crate) fn tailscale_running() -> Result<(), CommandError> {
+    run_command(Command::new(system_program("systemctl")?).args(["is-active", "--quiet", "tailscaled.service"]), None)?;
+    run_command(Command::new(system_program("ip")?).args(["link", "show", "dev", "tailscale0"]), None)?;
+    let mut command = Command::new(system_program("tailscale")?);
+    let status = command_stdout(command.args(["status", "--json"]))?;
+    tailscale_status_running(&status).map_err(|reason| CommandError::Output(command.get_program().into(), reason))
 }
 
-fn tailscale_status_running(status_json: &str) -> bool {
-    let Some(body) = status_json.trim().strip_prefix('{').and_then(|s| s.strip_suffix('}')) else {
-        return false;
-    };
-    // Read only the top-level BackendState field in the CLI's JSON, not peer data or strings.
-    let (mut depth, mut start) = (0usize, 0);
-    let (mut quoted, mut escaped) = (false, false);
-    let mut backend = None;
-    for (i, byte) in body.bytes().chain(std::iter::once(b',')).enumerate() {
-        if quoted {
-            if escaped {
-                escaped = false;
-            } else if byte == b'\\' {
-                escaped = true;
-            } else if byte == b'"' {
-                quoted = false;
-            }
-            continue;
-        }
-        match byte {
-            b'"' => quoted = true,
-            b'{' | b'[' => depth += 1,
-            b'}' | b']' if depth > 0 => depth -= 1,
-            b'}' | b']' => return false,
-            b',' if depth == 0 => {
-                if let Some(value) = body[start..i].trim_start().strip_prefix("\"BackendState\"") {
-                    let Some(value) = value.trim_start().strip_prefix(':') else {
-                        return false;
-                    };
-                    if backend.replace(value.trim()).is_some() {
-                        return false;
-                    }
-                }
-                start = i + 1;
-            }
-            _ => {}
-        }
+fn tailscale_status_running(status_json: &str) -> Result<(), &'static str> {
+    let status = serde_json::from_str::<serde_json::Value>(status_json)
+        .map_err(|_| "invalid status JSON")?;
+    match status.get("BackendState").and_then(serde_json::Value::as_str) {
+        Some("Running") => Ok(()),
+        Some(_) => Err("BackendState is not Running"),
+        None => Err("missing or invalid BackendState"),
     }
-    !quoted && depth == 0 && backend == Some("\"Running\"")
 }
 
-pub fn armored_table_present() -> Option<bool> {
-    nft_tables().map(|tables| has_table(&tables, ARMORED_TABLE))
-}
-
-fn nft_tables() -> Option<String> {
-    command_stdout(nft_command().args(["list", "tables", "inet"]))
+pub(crate) fn armored_table_present() -> Result<bool, CommandError> {
+    let tables = command_stdout(nft_command()?.args(["list", "tables", "inet"]))?;
+    Ok(has_table(&tables, ARMORED_TABLE))
 }
 
 fn has_table(tables: &str, name: &str) -> bool {
     tables.lines().any(|line| line.split_ascii_whitespace().eq(["table", "inet", name]))
 }
 
-fn nft_command() -> Command {
+#[derive(Debug)]
+pub(crate) enum CommandError {
+    Missing(&'static str),
+    Io(PathBuf, &'static str, io::Error),
+    Exit(PathBuf, ExitStatus, String),
+    Output(PathBuf, &'static str),
+}
+
+impl fmt::Display for CommandError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Missing(program) => write!(f, "{program}: executable not found in system directories"),
+            Self::Io(path, operation, error) => write!(f, "{}: {operation}: {error}", path.display()),
+            Self::Exit(path, status, stderr) => {
+                write!(f, "{}: {status}", path.display())?;
+                if !stderr.is_empty() {
+                    write!(f, ": {stderr}")?;
+                }
+                Ok(())
+            }
+            Self::Output(path, reason) => write!(f, "{}: {reason}", path.display()),
+        }
+    }
+}
+
+fn system_program(name: &'static str) -> Result<PathBuf, CommandError> {
+    ["/usr/sbin", "/usr/bin", "/sbin", "/bin"]
+        .into_iter()
+        .map(|dir| Path::new(dir).join(name))
+        .find(|path| path.metadata().is_ok_and(|metadata| {
+            metadata.is_file() && metadata.permissions().mode() & 0o111 != 0
+        }))
+        .ok_or(CommandError::Missing(name))
+}
+
+fn nft_command() -> Result<Command, CommandError> {
     unsafe extern "C" {
         fn geteuid() -> std::os::raw::c_uint;
     }
+    let nft = system_program("nft")?;
     // SAFETY: Linux geteuid takes no arguments and returns the process's effective uid_t.
     if unsafe { geteuid() } == 0 {
-        Command::new("nft")
+        Ok(Command::new(nft))
     } else {
-        let mut command = Command::new("sudo");
-        command.args(["-n", "nft"]);
-        command
+        let mut command = Command::new(system_program("sudo")?);
+        command.arg("-n").arg(nft);
+        Ok(command)
     }
 }
 
-fn run_nft_stdin(ruleset: &str) -> bool {
-    let Ok(mut child) = nft_command()
-        .args(["-f", "-"])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-    else {
-        return false;
-    };
-    let written = child
-        .stdin
-        .take()
-        .is_some_and(|mut stdin| stdin.write_all(ruleset.as_bytes()).is_ok());
-    let success = child.wait().is_ok_and(|status| status.success());
-    written && success
+fn run_nft_stdin(ruleset: &str) -> Result<(), CommandError> {
+    run_command(nft_command()?.args(["-f", "-"]), Some(ruleset.as_bytes())).map(|_| ())
 }
 
-fn command_stdout(command: &mut Command) -> Option<String> {
-    let output = command.output().ok()?;
+fn command_stdout(command: &mut Command) -> Result<String, CommandError> {
+    String::from_utf8(run_command(command, None)?)
+        .map_err(|_| CommandError::Output(command.get_program().into(), "stdout is not UTF-8"))
+}
+
+const STDERR_LIMIT: usize = 1024;
+
+fn drain_stderr(mut stderr: impl Read) -> io::Result<String> {
+    let mut bytes = Vec::with_capacity(STDERR_LIMIT);
+    stderr.by_ref().take(STDERR_LIMIT as u64).read_to_end(&mut bytes)?;
+    io::copy(&mut stderr, &mut io::sink())?;
+    let text = String::from_utf8_lossy(&bytes);
+    let mut end = text.len().min(STDERR_LIMIT);
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    Ok(text[..end].trim().to_owned())
+}
+
+fn run_command(command: &mut Command, input: Option<&[u8]>) -> Result<Vec<u8>, CommandError> {
+    let program = PathBuf::from(command.get_program());
+    let io_error = |operation, error| CommandError::Io(program.clone(), operation, error);
+    if input.is_some() {
+        command.stdin(Stdio::piped());
+    }
+    let mut child = command.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()
+        .map_err(|error| io_error("spawn", error))?;
+    let stderr = child.stderr.take().expect("piped command stderr");
+    let stdin = child.stdin.take();
+    // Drain both output streams while feeding stdin, then prefer a failed child
+    // status over a broken pipe caused by the child refusing its input.
+    let (output, stderr, written) = thread::scope(|scope| {
+        let stderr = scope.spawn(move || drain_stderr(stderr));
+        let writer = input.map(|bytes| {
+            let mut stdin = stdin.expect("piped command stdin");
+            scope.spawn(move || stdin.write_all(bytes))
+        });
+        let output = child.wait_with_output();
+        (output, stderr.join().expect("stderr reader"), writer.map(|writer| writer.join().expect("stdin writer")))
+    });
+    let output = output.map_err(|error| io_error("wait for command output", error))?;
     if !output.status.success() {
-        return None;
+        let stderr = stderr.unwrap_or_else(|error| format!("stderr read failed: {error}"));
+        return Err(CommandError::Exit(program, output.status, stderr));
     }
-    String::from_utf8(output.stdout).ok()
-}
-
-fn succeeds(program: &str, args: &[&str]) -> bool {
-    Command::new(program)
-        .args(args)
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .is_ok_and(|status| status.success())
+    stderr.map_err(|error| io_error("read stderr", error))?;
+    if let Some(written) = written {
+        written.map_err(|error| io_error("write stdin", error))?;
+    }
+    Ok(output.stdout)
 }

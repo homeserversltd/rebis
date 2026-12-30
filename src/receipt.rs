@@ -5,6 +5,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub const SCHEMA: &str = "rebis.receipt.v1";
+pub(crate) const PREVIOUS_UNAVAILABLE: &str = "firewall:previous-posture-unavailable";
+pub(crate) const CURRENT_UNAVAILABLE: &str = "firewall:current-posture-unavailable";
 
 static TRANSITION_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 
@@ -13,8 +15,8 @@ pub struct Receipt {
     pub ok: bool,
     pub action: String,
     pub desired_posture: Posture,
-    pub previous_posture: Posture,
-    pub current_posture: Posture,
+    pub previous_posture: Option<Posture>,
+    pub current_posture: Option<Posture>,
     pub transition_id: String,
     pub mutation_performed: bool,
     pub mode: String,
@@ -29,7 +31,7 @@ pub struct Receipt {
 pub fn build(
     action: &str,
     desired: Posture,
-    previous: Posture,
+    previous: Option<Posture>,
     write_mode: bool,
     state_dir: &std::path::Path,
 ) -> Receipt {
@@ -46,7 +48,7 @@ pub fn build(
 pub fn build_with_id(
     action: &str,
     desired: Posture,
-    previous: Posture,
+    previous: Option<Posture>,
     write_mode: bool,
     state_dir: &std::path::Path,
     transition_id: String,
@@ -63,7 +65,7 @@ pub fn build_with_id(
         ExecutionMode::Live => "live-two-state",
     }
     .to_string();
-    let current_posture = if transition.ok { desired } else { previous };
+    let current_posture = if transition.ok && write_mode { Some(desired) } else { previous };
     Receipt {
         ok: transition.ok,
         action: action.to_string(),
@@ -96,10 +98,16 @@ pub fn native(receipt: &Receipt) -> Value {
             })
         })
         .collect::<Vec<_>>();
-    json!({
+    let mut facts = receipt.verified_facts.clone();
+    if receipt.previous_posture.is_none() {
+        facts.push(PREVIOUS_UNAVAILABLE.into());
+    }
+    if receipt.current_posture.is_none() {
+        facts.push(CURRENT_UNAVAILABLE.into());
+    }
+    let mut value = json!({
         "action": receipt.action,
         "applied_steps": steps,
-        "current_posture": receipt.current_posture.canonical(),
         "desired_archetype": receipt.desired_posture.archetype(),
         "desired_posture": receipt.desired_posture.canonical(),
         "desired_side": receipt.desired_posture.side(),
@@ -109,12 +117,21 @@ pub fn native(receipt: &Receipt) -> Value {
         "mode": receipt.mode,
         "mutation_performed": receipt.mutation_performed,
         "ok": receipt.ok,
-        "previous_posture": receipt.previous_posture.canonical(),
         "rollback_or_fail_closed_result": receipt.rollback_or_fail_closed_result,
         "schema": SCHEMA,
         "transition_id": receipt.transition_id,
-        "verified_facts": receipt.verified_facts,
-    })
+        "verified_facts": facts,
+    });
+    project_observed_postures(&mut value, receipt.previous_posture, receipt.current_posture);
+    value
+}
+
+pub(crate) fn project_observed_postures(value: &mut Value, previous: Option<Posture>, current: Option<Posture>) {
+    for (field, posture) in [("previous_posture", previous), ("current_posture", current)] {
+        if let Some(posture) = posture {
+            value[field] = json!(posture.canonical());
+        }
+    }
 }
 
 pub fn error_json(err: &str) -> String {

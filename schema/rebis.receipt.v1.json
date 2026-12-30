@@ -81,6 +81,19 @@
         "action": {
           "type": "string"
         },
+        "firewall_state_available": {
+          "type": "boolean",
+          "description": "Whether status could observe the live firewall inventory."
+        },
+        "posture": {
+          "type": "string",
+          "enum": [
+            "open-home",
+            "armored-wild",
+            "unknown"
+          ],
+          "description": "Status observation, or unknown when the firewall inventory is unavailable."
+        },
         "current_posture": {
           "type": "string",
           "enum": [
