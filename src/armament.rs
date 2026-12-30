@@ -19,6 +19,13 @@ const ARMORED_RULESET: &str = r#"table inet rebis_armored {
     meta mark & 0x00080000 == 0x00080000 accept
     reject with icmpx type admin-prohibited
   }
+  chain input {
+    type filter hook input priority -50; policy drop;
+    iifname "lo" accept
+    ct state established,related accept
+    iifname "tailscale0" accept
+    udp dport 41641 accept
+  }
 }
 "#;
 
