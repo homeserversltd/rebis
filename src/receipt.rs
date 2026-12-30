@@ -1,9 +1,12 @@
 use crate::armament::{self, ExecutionContext, ExecutionMode};
 use crate::postures::{self, Posture, Step};
+use serde_json::{json, Value};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-pub const SECRET_REDACTION: &str = "[REDACTED]";
 pub const SCHEMA: &str = "rebis.receipt.v1";
+
+static TRANSITION_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Clone, Debug)]
 pub struct Receipt {
@@ -30,6 +33,24 @@ pub fn build(
     write_mode: bool,
     state_dir: &std::path::Path,
 ) -> Receipt {
+    build_with_id(
+        action,
+        desired,
+        previous,
+        write_mode,
+        state_dir,
+        transition_id(action, desired),
+    )
+}
+
+pub fn build_with_id(
+    action: &str,
+    desired: Posture,
+    previous: Posture,
+    write_mode: bool,
+    state_dir: &std::path::Path,
+    transition_id: String,
+) -> Receipt {
     let mode_kind = if write_mode {
         ExecutionMode::Live
     } else {
@@ -49,7 +70,7 @@ pub fn build(
         desired_posture: desired,
         previous_posture: previous,
         current_posture,
-        transition_id: transition_id(action, desired),
+        transition_id,
         mutation_performed: write_mode,
         mode,
         applied_steps: transition.steps,
@@ -61,63 +82,54 @@ pub fn build(
     }
 }
 
-pub fn to_json(receipt: &Receipt) -> String {
+pub fn native(receipt: &Receipt) -> Value {
     let steps = receipt
         .applied_steps
         .iter()
-        .map(step_to_json)
-        .collect::<Vec<_>>()
-        .join(",");
-    let facts = receipt
-        .verified_facts
-        .iter()
-        .map(|v| json_string(v))
-        .collect::<Vec<_>>()
-        .join(",");
-    format!(
-        "{{\"action\":{},\"applied_steps\":[{}],\"current_posture\":\"{}\",\"desired_archetype\":\"{}\",\"desired_posture\":\"{}\",\"desired_side\":\"{}\",\"failed_dimension\":{},\"failed_step\":{},\"meaning\":{},\"mode\":{},\"mutation_performed\":{},\"ok\":{},\"previous_posture\":\"{}\",\"rollback_or_fail_closed_result\":{},\"schema\":\"{}\",\"secret_material\":\"{}\",\"transition_id\":{},\"verified_facts\":[{}]}}",
-        json_string(&receipt.action),
-        steps,
-        receipt.current_posture.canonical(),
-        receipt.desired_posture.archetype(),
-        receipt.desired_posture.canonical(),
-        receipt.desired_posture.side(),
-        opt_json(&receipt.failed_dimension),
-        opt_json(&receipt.failed_step),
-        json_string(&receipt.meaning),
-        json_string(&receipt.mode),
-        receipt.mutation_performed,
-        receipt.ok,
-        receipt.previous_posture.canonical(),
-        json_string(&receipt.rollback_or_fail_closed_result),
-        SCHEMA,
-        SECRET_REDACTION,
-        json_string(&receipt.transition_id),
-        facts
-    )
+        .map(|step| {
+            json!({
+                "command_shape": step.command_shape,
+                "dimension": step.dimension,
+                "name": step.name,
+                "status": "declared",
+                "verify": step.verify,
+            })
+        })
+        .collect::<Vec<_>>();
+    json!({
+        "action": receipt.action,
+        "applied_steps": steps,
+        "current_posture": receipt.current_posture.canonical(),
+        "desired_archetype": receipt.desired_posture.archetype(),
+        "desired_posture": receipt.desired_posture.canonical(),
+        "desired_side": receipt.desired_posture.side(),
+        "failed_dimension": receipt.failed_dimension,
+        "failed_step": receipt.failed_step,
+        "meaning": receipt.meaning,
+        "mode": receipt.mode,
+        "mutation_performed": receipt.mutation_performed,
+        "ok": receipt.ok,
+        "previous_posture": receipt.previous_posture.canonical(),
+        "rollback_or_fail_closed_result": receipt.rollback_or_fail_closed_result,
+        "schema": SCHEMA,
+        "transition_id": receipt.transition_id,
+        "verified_facts": receipt.verified_facts,
+    })
 }
 
 pub fn error_json(err: &str) -> String {
-    let commands = crate::cli::valid_commands().iter().map(|value| json_string(value)).collect::<Vec<_>>().join(",");
-    let postures = crate::cli::valid_postures().iter().map(|value| json_string(value)).collect::<Vec<_>>().join(",");
-    format!(
-        "{{\"ok\":false,\"schema\":\"{}\",\"action\":\"error\",\"error\":{},\"secret_material\":\"{}\",\"valid_commands\":[{}],\"valid_postures\":[{}],\"next_commands\":[\"rebis help\",\"rebis version\"]}}",
-        SCHEMA,
-        json_string(err),
-        SECRET_REDACTION,
-        commands,
-        postures
-    )
-}
-
-fn step_to_json(step: &Step) -> String {
-    format!(
-        "{{\"command_shape\":{},\"dimension\":{},\"name\":{},\"status\":\"declared\",\"verify\":{}}}",
-        json_string(step.command_shape),
-        json_string(step.dimension),
-        json_string(step.name),
-        json_string(step.verify)
-    )
+    let commands = crate::cli::valid_commands();
+    let postures = crate::cli::valid_postures();
+    let value = json!({
+        "ok": false,
+        "schema": SCHEMA,
+        "action": "error",
+        "error": err,
+        "valid_commands": commands,
+        "valid_postures": postures,
+        "next_commands": ["rebis help", "rebis version"],
+    });
+    serde_json::to_string(&value).expect("error receipt is serializable JSON")
 }
 
 fn meaning(posture: Posture, ok: bool) -> &'static str {
@@ -137,55 +149,16 @@ fn rollback_result(posture: Posture, ok: bool) -> &'static str {
     }
 }
 
-fn opt_json(value: &Option<String>) -> String {
-    value
-        .as_ref()
-        .map(|v| json_string(v))
-        .unwrap_or_else(|| "null".to_string())
-}
-
-pub fn json_string(value: &str) -> String {
-    let mut out = String::from("\"");
-    for ch in value.chars() {
-        match ch {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            c if c.is_control() => out.push_str(&format!("\\u{:04x}", c as u32)),
-            c => out.push(c),
-        }
-    }
-    out.push('"');
-    out
-}
-
-pub fn extract_json_string(text: &str, key: &str) -> Option<String> {
-    let needle = format!("\"{}\":\"", key);
-    let start = text.find(&needle)? + needle.len();
-    let rest = &text[start..];
-    let end = rest.find('"')?;
-    Some(rest[..end].to_string())
-}
-
-pub fn extract_json_bool(text: &str, key: &str) -> Option<bool> {
-    let needle = format!("\"{}\":", key);
-    let start = text.find(&needle)? + needle.len();
-    let rest = text[start..].trim_start();
-    if rest.starts_with("true") {
-        Some(true)
-    } else if rest.starts_with("false") {
-        Some(false)
-    } else {
-        None
-    }
-}
-
-fn transition_id(action: &str, desired: Posture) -> String {
+pub fn transition_id(action: &str, desired: Posture) -> String {
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
-        .as_secs();
-    format!("rebis-{}-{}-{}", action, desired.canonical(), now)
+        .as_nanos();
+    let sequence = TRANSITION_SEQUENCE.fetch_add(1, Ordering::Relaxed);
+    format!(
+        "rebis-{}-{now}-{}-{action}-{}",
+        std::process::id(),
+        sequence,
+        desired.canonical()
+    )
 }

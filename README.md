@@ -45,7 +45,7 @@ rebis receipt
 rebis boot
 ```
 
-State receipts live under `/var/lib/rebis/receipts/latest.json` by default (override with `--state-dir PATH`). Build from source with:
+Rebis stores the last cast and latest transition in `/var/lib/rebis/rebis.sqlite3` by default (override with `--state-dir PATH` or `REBIS_STATE_DIR`). Until a cast is recorded in SQLite, Rebis can read the old `receipts/latest.json` without modifying it. Read-only commands do not create the database. Use `rebis schema [ID]` to inspect the embedded schema, or `rebis alkahest` to send one command envelope on standard input. Build from source with:
 
 ```bash
 cargo build --release --locked
