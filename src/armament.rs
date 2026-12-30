@@ -25,6 +25,8 @@ const ARMORED_RULESET: &str = r#"table inet rebis_armored {
     ct state established,related accept
     iifname "tailscale0" accept
     udp dport 41641 accept
+    udp dport 68 accept
+    ip6 nexthdr ipv6-icmp accept
   }
 }
 "#;
