@@ -1,0 +1,20 @@
+{
+  "schema": "rebis.command.v1",
+  "path": "commands/toggle",
+  "command": "toggle",
+  "cli_tokens": [
+    "toggle"
+  ],
+  "mutation_allowed": true,
+  "returns": {
+    "receipt_schema": "rebis.receipt.v1"
+  },
+  "six_lines": {
+    "declared": "The caller declares toggle with rebis.command.v1 and this command seat.",
+    "admitted": "The Rebis door checks the frozen kernel and resolves the command seat without dropping unknown fields.",
+    "struck": "The Rebis handler performs the command: Select the posture opposite the current one.",
+    "done": "The Rebis handler supplies the native outcome or a named refusal.",
+    "received": "The Rebis door returns the outcome in rebis.receipt.v1.",
+    "home": "The caller reads the receipt for toggle."
+  }
+}

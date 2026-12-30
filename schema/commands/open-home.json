@@ -1,0 +1,23 @@
+{
+  "schema": "rebis.command.v1",
+  "path": "commands/open-home",
+  "command": "open-home",
+  "cli_tokens": [
+    "open-home"
+  ],
+  "mutation_allowed": true,
+  "cli_aliases": [
+    "local"
+  ],
+  "returns": {
+    "receipt_schema": "rebis.receipt.v1"
+  },
+  "six_lines": {
+    "declared": "The caller declares open-home with rebis.command.v1 and this command seat.",
+    "admitted": "The Rebis door checks the frozen kernel and resolves the command seat without dropping unknown fields.",
+    "struck": "The Rebis handler performs the command: Select open-home and remove Rebis firewall containment.",
+    "done": "The Rebis handler supplies the native outcome or a named refusal.",
+    "received": "The Rebis door returns the outcome in rebis.receipt.v1.",
+    "home": "The caller reads the receipt for open-home."
+  }
+}

@@ -1,0 +1,151 @@
+{
+  "schema": "rebis.receipt.v1",
+  "schema_version": "1.0.0",
+  "role": "Rebis command answered receipt",
+  "required": [
+    "schema",
+    "ok",
+    "first_missing_signal",
+    "observed",
+    "could_change_to",
+    "attempt",
+    "final_receipt",
+    "envelope",
+    "payload"
+  ],
+  "fields": {
+    "schema": {
+      "type": "string",
+      "const": "rebis.receipt.v1"
+    },
+    "ok": {
+      "type": "boolean"
+    },
+    "first_missing_signal": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The first missing signal, or null when none is missing."
+    },
+    "observed": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "Pre-strike observation; when unavailable, the first missing signal names the blocker."
+    },
+    "could_change_to": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "Proposed change or alternatives, when the command offers any."
+    },
+    "attempt": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "What the command attempted or previewed."
+    },
+    "final_receipt": {
+      "type": "object",
+      "required": [
+        "stamps"
+      ],
+      "properties": {
+        "stamps": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          },
+          "description": "Execution and passage stamps in order."
+        }
+      }
+    },
+    "envelope": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "The admitted command envelope, including unknown fields whole; null when no envelope was admitted."
+    },
+    "payload": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "Command-specific native facts. Posture fields are projected here, not repeated at the receipt root.",
+      "properties": {
+        "action": {
+          "type": "string"
+        },
+        "current_posture": {
+          "type": "string",
+          "enum": [
+            "open-home",
+            "armored-wild"
+          ]
+        },
+        "desired_posture": {
+          "type": "string",
+          "enum": [
+            "open-home",
+            "armored-wild"
+          ]
+        },
+        "previous_posture": {
+          "type": "string",
+          "enum": [
+            "open-home",
+            "armored-wild"
+          ]
+        },
+        "transition_id": {
+          "type": "string"
+        },
+        "mutation_performed": {
+          "type": "boolean"
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "plan-only",
+            "live-two-state"
+          ]
+        },
+        "applied_steps": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "verified_facts": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "failed_step": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "failed_dimension": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "rollback_or_fail_closed_result": {
+          "type": "string"
+        },
+        "meaning": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

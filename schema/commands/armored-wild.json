@@ -1,0 +1,23 @@
+{
+  "schema": "rebis.command.v1",
+  "path": "commands/armored-wild",
+  "command": "armored-wild",
+  "cli_tokens": [
+    "armored-wild"
+  ],
+  "mutation_allowed": true,
+  "cli_aliases": [
+    "armored"
+  ],
+  "returns": {
+    "receipt_schema": "rebis.receipt.v1"
+  },
+  "six_lines": {
+    "declared": "The caller declares armored-wild with rebis.command.v1 and this command seat.",
+    "admitted": "The Rebis door checks the frozen kernel and resolves the command seat without dropping unknown fields.",
+    "struck": "The Rebis handler performs the command: Select armored-wild and verify Tailscale containment or report the failed dimension.",
+    "done": "The Rebis handler supplies the native outcome or a named refusal.",
+    "received": "The Rebis door returns the outcome in rebis.receipt.v1.",
+    "home": "The caller reads the receipt for armored-wild."
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "schema": "rebis.command.v1",
+  "path": "commands/plan",
+  "command": "plan",
+  "cli_tokens": [
+    "plan"
+  ],
+  "mutation_allowed": false,
+  "target": {
+    "required": [],
+    "fields": {
+      "posture": {
+        "type": "string",
+        "enum": [
+          "open-home",
+          "armored-wild",
+          "toggle"
+        ],
+        "default": "toggle",
+        "description": "Desired posture or its opposite-of-current selector. Omission or null selects toggle."
+      }
+    }
+  },
+  "returns": {
+    "receipt_schema": "rebis.receipt.v1"
+  },
+  "six_lines": {
+    "declared": "The caller declares plan with rebis.command.v1 and this command seat.",
+    "admitted": "The Rebis door checks the frozen kernel and resolves the command seat without dropping unknown fields.",
+    "struck": "The Rebis handler performs the command: Preview the desired posture transition without changing it.",
+    "done": "The Rebis handler supplies the native outcome or a named refusal.",
+    "received": "The Rebis door returns the outcome in rebis.receipt.v1.",
+    "home": "The caller reads the receipt for plan."
+  }
+}

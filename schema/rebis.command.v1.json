@@ -1,0 +1,65 @@
+{
+  "schema": "rebis.command.v1",
+  "schema_version": "1.0.0",
+  "role": "Rebis command Alkahest envelope",
+  "unknown_fields_preserved": true,
+  "kernel": {
+    "required": [
+      "schema",
+      "intent_id",
+      "transition",
+      "version",
+      "timestamp"
+    ],
+    "fields": {
+      "schema": {
+        "type": "string",
+        "const": "rebis.command.v1"
+      },
+      "intent_id": {
+        "type": "string",
+        "minLength": 1,
+        "description": "Caller identity for this sending."
+      },
+      "transition": {
+        "type": "string",
+        "minLength": 1,
+        "description": "Canonical command name from the command index."
+      },
+      "version": {
+        "type": "string",
+        "minLength": 1,
+        "description": "Diagnostic history; its value does not gate admission."
+      },
+      "timestamp": {
+        "type": "string",
+        "minLength": 1,
+        "description": "Diagnostic history; its value does not gate admission."
+      }
+    }
+  },
+  "rooms": {
+    "kernel": {
+      "required": [
+        "schema",
+        "intent_id",
+        "transition",
+        "version",
+        "timestamp"
+      ],
+      "description": "The five fields ride at the envelope root."
+    },
+    "routine": {
+      "type": "null",
+      "description": "Omit or use null for a primitive Rebis command."
+    },
+    "target": {
+      "type": "object",
+      "description": "Omit for the primitive default. The command seat declares any subject fields."
+    },
+    "flags": {
+      "type": "object",
+      "description": "Execution modifiers only. Omit when unused; no current command declares a modifier."
+    }
+  }
+}

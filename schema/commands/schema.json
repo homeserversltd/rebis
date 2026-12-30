@@ -1,0 +1,29 @@
+{
+  "schema": "rebis.command.v1",
+  "path": "commands/schema",
+  "command": "schema",
+  "cli_tokens": [
+    "schema"
+  ],
+  "mutation_allowed": false,
+  "target": {
+    "required": [],
+    "fields": {
+      "schema_id": {
+        "type": "string",
+        "description": "Schema seat identifier. Omission or null selects the index."
+      }
+    }
+  },
+  "returns": {
+    "receipt_schema": "rebis.receipt.v1"
+  },
+  "six_lines": {
+    "declared": "The caller declares schema with rebis.command.v1 and this command seat.",
+    "admitted": "The Rebis door checks the frozen kernel and resolves the command seat without dropping unknown fields.",
+    "struck": "The Rebis handler performs the command: Read the schema index or one named cooked seat.",
+    "done": "The Rebis handler supplies the native outcome or a named refusal.",
+    "received": "The Rebis door returns the outcome in rebis.receipt.v1.",
+    "home": "The caller reads the receipt for schema."
+  }
+}

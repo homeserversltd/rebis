@@ -1,0 +1,20 @@
+{
+  "schema": "rebis.command.v1",
+  "path": "commands/boot",
+  "command": "boot",
+  "cli_tokens": [
+    "boot"
+  ],
+  "mutation_allowed": true,
+  "returns": {
+    "receipt_schema": "rebis.receipt.v1"
+  },
+  "six_lines": {
+    "declared": "The caller declares boot with rebis.command.v1 and this command seat.",
+    "admitted": "The Rebis door checks the frozen kernel and resolves the command seat without dropping unknown fields.",
+    "struck": "The Rebis handler performs the command: Restore the last cast, preserving the selected cast if replay fails.",
+    "done": "The Rebis handler supplies the native outcome or a named refusal.",
+    "received": "The Rebis door returns the outcome in rebis.receipt.v1.",
+    "home": "The caller reads the receipt for boot."
+  }
+}

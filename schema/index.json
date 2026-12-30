@@ -1,0 +1,69 @@
+{
+  "description": "Rebis command envelope, paired receipt and command seats.",
+  "schemas": [
+    {
+      "id": "rebis.command.v1",
+      "path": "rebis.command.v1.json",
+      "kind": "envelope"
+    },
+    {
+      "id": "rebis.receipt.v1",
+      "path": "rebis.receipt.v1.json",
+      "kind": "receipt"
+    },
+    {
+      "id": "commands/status",
+      "path": "commands/status.json",
+      "kind": "command",
+      "command": "status"
+    },
+    {
+      "id": "commands/receipt",
+      "path": "commands/receipt.json",
+      "kind": "command",
+      "command": "receipt"
+    },
+    {
+      "id": "commands/boot",
+      "path": "commands/boot.json",
+      "kind": "command",
+      "command": "boot"
+    },
+    {
+      "id": "commands/plan",
+      "path": "commands/plan.json",
+      "kind": "command",
+      "command": "plan"
+    },
+    {
+      "id": "commands/open-home",
+      "path": "commands/open-home.json",
+      "kind": "command",
+      "command": "open-home"
+    },
+    {
+      "id": "commands/armored-wild",
+      "path": "commands/armored-wild.json",
+      "kind": "command",
+      "command": "armored-wild"
+    },
+    {
+      "id": "commands/toggle",
+      "path": "commands/toggle.json",
+      "kind": "command",
+      "command": "toggle"
+    },
+    {
+      "id": "commands/version",
+      "path": "commands/version.json",
+      "kind": "command",
+      "command": "version"
+    },
+    {
+      "id": "commands/schema",
+      "path": "commands/schema.json",
+      "kind": "command",
+      "command": "schema"
+    }
+  ]
+}
