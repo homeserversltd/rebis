@@ -1,0 +1,13 @@
+{
+  "metadata": {
+    "schema_version": "rebis.armament.v1",
+    "name": "restore-native-dns",
+    "dimension": "dns"
+  },
+  "children": [],
+  "config": {
+    "command_shape": "resolvectl: remove tailscale0 default and ~.; reapply active native links with nmcli when available and restore native defaults",
+    "verify": "resolver unavailable (skip), or active native defaults enabled and tailscale0 absent or non-default without ~.",
+    "safe_mode": true
+  }
+}

@@ -1,3 +1,4 @@
+use super::dns;
 use super::firewall;
 use crate::armament::Armament;
 
@@ -7,7 +8,7 @@ pub const ARCHETYPE: &str = "feminine";
 pub const MEANING: &str = "Open-home removes the Rebis firewall restriction without changing Tailscale state.";
 
 pub fn children() -> Vec<Box<dyn Armament>> {
-    vec![firewall::armament()]
+    vec![firewall::armament(), dns::armament()]
 }
 
 pub fn rollback_result(ok: bool) -> &'static str {

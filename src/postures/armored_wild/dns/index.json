@@ -1,0 +1,13 @@
+{
+  "metadata": {
+    "schema_version": "rebis.armament.v1",
+    "name": "pin-tailscale-dns",
+    "dimension": "dns"
+  },
+  "children": [],
+  "config": {
+    "command_shape": "resolvectl: clear native DNS defaults and domains; pin tailscale0 as default with ~.",
+    "verify": "resolver unavailable (skip), or tailscale0 default with ~. and active native defaults disabled and domains empty",
+    "safe_mode": true
+  }
+}

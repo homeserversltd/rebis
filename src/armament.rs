@@ -6,6 +6,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus, Stdio};
 use std::thread;
 
+pub(crate) mod dns;
+
 const ARMORED_TABLE: &str = "rebis_armored";
 const REMOVE_ARMORED_TABLE: &str = "destroy table inet rebis_armored\n";
 const ARMORED_RULESET: &str = r#"table inet rebis_armored {
@@ -226,16 +228,19 @@ fn system_program(name: &'static str) -> Result<PathBuf, CommandError> {
 }
 
 fn nft_command() -> Result<Command, CommandError> {
+    privileged_command(&system_program("nft")?)
+}
+
+fn privileged_command(program: &Path) -> Result<Command, CommandError> {
     unsafe extern "C" {
         fn geteuid() -> std::os::raw::c_uint;
     }
-    let nft = system_program("nft")?;
     // SAFETY: Linux geteuid takes no arguments and returns the process's effective uid_t.
     if unsafe { geteuid() } == 0 {
-        Ok(Command::new(nft))
+        Ok(Command::new(program))
     } else {
         let mut command = Command::new(system_program("sudo")?);
-        command.arg("-n").arg(nft);
+        command.arg("-n").arg(program);
         Ok(command)
     }
 }

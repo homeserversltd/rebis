@@ -6,11 +6,11 @@
     "archetype": "feminine",
     "description": "HomeTV open posture: remove the Rebis firewall restriction without changing Tailscale."
   },
-  "children": ["firewall"],
+  "children": ["firewall", "dns"],
   "config": {
     "aliases": [
       "local"
     ],
-    "dimensions": ["firewall"]
+    "dimensions": ["firewall", "dns"]
   }
 }

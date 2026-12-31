@@ -1,3 +1,4 @@
+pub mod dns;
 pub mod firewall;
 #[path = "index.rs"]
 pub mod index;

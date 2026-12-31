@@ -6,11 +6,11 @@
     "archetype": "masculine",
     "description": "HomeTV armored posture: require Tailscale and restrict native egress."
   },
-  "children": ["secure_membrane", "firewall"],
+  "children": ["secure_membrane", "firewall", "dns"],
   "config": {
     "aliases": [
       "armored"
     ],
-    "dimensions": ["secure-membrane", "firewall"]
+    "dimensions": ["secure-membrane", "firewall", "dns"]
   }
 }
