@@ -3,7 +3,7 @@ use crate::receipt;
 use rusqlite::{params, Connection, OpenFlags, OptionalExtension, TransactionBehavior};
 use serde_json::{json, Map, Value};
 use std::fs::{self, File, OpenOptions};
-use std::io::{ErrorKind, Read};
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -11,7 +11,6 @@ const DATABASE_NAME: &str = "rebis.sqlite3";
 const MAX_TEXT_BYTES: usize = 4096;
 const MAX_STEPS: usize = 128;
 const MAX_FACTS: usize = 128;
-const MAX_LEGACY_BYTES: usize = 256 * 1024;
 
 #[derive(Clone, Debug)]
 pub struct Snapshot {
@@ -34,10 +33,6 @@ pub struct Run {
     last_cast: Option<Posture>,
 }
 
-fn latest_receipt_path(state_dir: &Path) -> PathBuf {
-    state_dir.join("receipts").join("latest.json")
-}
-
 fn database_path(state_dir: &Path) -> PathBuf {
     state_dir.join(DATABASE_NAME)
 }
@@ -45,14 +40,17 @@ fn database_path(state_dir: &Path) -> PathBuf {
 pub fn read_latest(state_dir: &Path) -> Result<Snapshot, String> {
     let database = database_path(state_dir);
     match fs::metadata(&database) {
-        Ok(metadata) if metadata.is_file() => read_database_snapshot(&database, state_dir),
+        Ok(metadata) if metadata.is_file() => read_database_snapshot(&database),
         Ok(_) => Err(format!("state database path {database:?} is not a regular file")),
-        Err(error) if error.kind() == ErrorKind::NotFound => read_legacy_snapshot(state_dir),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(Snapshot {
+            cast: None,
+            receipt: None,
+        }),
         Err(error) => Err(format!("inspect state database {database:?}: {error}")),
     }
 }
 
-fn read_database_snapshot(database: &Path, state_dir: &Path) -> Result<Snapshot, String> {
+fn read_database_snapshot(database: &Path) -> Result<Snapshot, String> {
     let mut connection = Connection::open_with_flags(database, OpenFlags::SQLITE_OPEN_READ_ONLY)
         .map_err(|error| format!("open state database {database:?}: {error}"))?;
     connection
@@ -66,7 +64,10 @@ fn read_database_snapshot(database: &Path, state_dir: &Path) -> Result<Snapshot,
         [], |row| row.get(0),
     ).map_err(|error| format!("inspect state schema {database:?}: {error}"))?;
     if !initialized {
-        return read_legacy_snapshot(state_dir);
+        return Ok(Snapshot {
+            cast: None,
+            receipt: None,
+        });
     }
     let cast_name: Option<String> = snapshot
         .query_row(
@@ -112,15 +113,7 @@ fn read_database_snapshot(database: &Path, state_dir: &Path) -> Result<Snapshot,
         .map(stored_deed_value)
         .transpose()?;
 
-    let legacy = if cast.is_none() || deed.is_none() {
-        Some(read_legacy_snapshot(state_dir)?)
-    } else {
-        None
-    };
-    Ok(Snapshot {
-        cast: cast.or_else(|| legacy.as_ref().and_then(|snapshot| snapshot.cast)),
-        receipt: deed.or_else(|| legacy.and_then(|snapshot| snapshot.receipt)),
-    })
+    Ok(Snapshot { cast, receipt: deed })
 }
 
 #[derive(Debug)]
@@ -205,97 +198,6 @@ fn integer_bool(value: i64, field: &str) -> Result<bool, String> {
     }
 }
 
-fn read_legacy_snapshot(state_dir: &Path) -> Result<Snapshot, String> {
-    let path = latest_receipt_path(state_dir);
-    let metadata = match fs::metadata(&path) {
-        Ok(metadata) => metadata,
-        Err(error) if error.kind() == ErrorKind::NotFound => {
-            return Ok(Snapshot {
-                cast: None,
-                receipt: None,
-            })
-        }
-        Err(error) => return Err(format!("inspect legacy receipt {path:?}: {error}")),
-    };
-    if metadata.len() > MAX_LEGACY_BYTES as u64 {
-        return Err(format!("legacy receipt {path:?} exceeds the bounded read size"));
-    }
-    if !metadata.is_file() {
-        return Err(format!("legacy receipt {path:?} is not a regular file"));
-    }
-    let mut text = String::new();
-    File::open(&path)
-        .and_then(|file| file.take(MAX_LEGACY_BYTES as u64 + 1).read_to_string(&mut text))
-        .map_err(|error| format!("read legacy receipt {path:?}: {error}"))?;
-    if text.len() > MAX_LEGACY_BYTES {
-        return Err(format!("legacy receipt {path:?} exceeds the bounded read size"));
-    }
-    let value: Value = serde_json::from_str(&text)
-        .map_err(|error| format!("parse legacy receipt {path:?}: {error}"))?;
-    Ok(Snapshot {
-        cast: legacy_cast(&value),
-        receipt: filter_legacy_native(&value),
-    })
-}
-
-fn filter_legacy_native(value: &Value) -> Option<Value> {
-    let source = value.as_object()?;
-    let mut projected = Map::new();
-    for key in [
-        "action",
-        "current_posture",
-        "desired_archetype",
-        "desired_posture",
-        "desired_side",
-        "meaning",
-        "mode",
-        "previous_posture",
-        "rollback_or_fail_closed_result",
-        "schema",
-        "transition_id",
-        "error",
-        "reason",
-    ] {
-        if let Some(text) = source.get(key).and_then(Value::as_str) {
-            if text.len() <= MAX_TEXT_BYTES {
-                projected.insert(key.to_string(), Value::String(text.to_string()));
-            }
-        }
-    }
-    for key in ["ok", "mutation_performed"] {
-        if let Some(flag) = source.get(key).and_then(Value::as_bool) {
-            projected.insert(key.to_string(), Value::Bool(flag));
-        }
-    }
-    for key in ["failed_dimension", "failed_step"] {
-        if let Some(value) = source.get(key) {
-            if value.is_null()
-                || value
-                    .as_str()
-                    .is_some_and(|text| text.len() <= MAX_TEXT_BYTES)
-            {
-                projected.insert(key.to_string(), value.clone());
-            }
-        }
-    }
-    if let Some(value) = source.get("applied_steps").and_then(project_steps) {
-        projected.insert("applied_steps".to_string(), value);
-    }
-    if let Some(value) = source.get("verified_facts").and_then(project_facts) {
-        projected.insert("verified_facts".to_string(), value);
-    }
-    for key in ["valid_commands", "valid_postures", "next_commands"] {
-        if let Some(value) = source.get(key).and_then(project_string_array) {
-            projected.insert(key.to_string(), value);
-        }
-    }
-    if projected.is_empty() {
-        None
-    } else {
-        Some(Value::Object(projected))
-    }
-}
-
 fn project_steps(value: &Value) -> Option<Value> {
     let steps = value.as_array()?;
     if steps.len() > MAX_STEPS {
@@ -333,43 +235,21 @@ fn project_facts(value: &Value) -> Option<Value> {
     Some(Value::Array(projected))
 }
 
-fn project_string_array(value: &Value) -> Option<Value> {
-    let values = value.as_array()?;
-    if values.len() > MAX_FACTS {
-        return None;
+fn settled_cast(receipt_value: &receipt::Receipt, last_cast: Option<Posture>) -> Option<Posture> {
+    if receipt_value.ok {
+        return receipt_value.current_posture.or(Some(receipt_value.desired_posture));
     }
-    let mut projected = Vec::with_capacity(values.len());
-    for item in values {
-        let text = item.as_str()?;
-        if text.len() > MAX_TEXT_BYTES {
-            return None;
-        }
-        projected.push(Value::String(text.to_string()));
+    // A failed act cannot discard a previously committed armored cast.
+    let armored = Some(Posture::ArmoredWild);
+    if last_cast == armored
+        || (receipt_value.action == "boot-replay" && receipt_value.desired_posture == Posture::ArmoredWild)
+        || receipt_value.current_posture == armored
+        || receipt_value.previous_posture == armored
+    {
+        armored
+    } else {
+        receipt_value.current_posture.or(receipt_value.previous_posture)
     }
-    Some(Value::Array(projected))
-}
-
-fn legacy_cast(value: &Value) -> Option<Posture> {
-    let posture = |key: &str| {
-        value
-            .get(key)
-            .and_then(Value::as_str)
-            .and_then(|name| postures::parse(name).ok())
-    };
-    if value.get("ok").and_then(Value::as_bool) == Some(false) {
-        let armored_boot = value.get("action").and_then(Value::as_str) == Some("boot-replay")
-            && posture("desired_posture") == Some(Posture::ArmoredWild);
-        if armored_boot
-            || posture("current_posture") == Some(Posture::ArmoredWild)
-            || posture("previous_posture") == Some(Posture::ArmoredWild)
-        {
-            return Some(Posture::ArmoredWild);
-        }
-        return posture("current_posture").or_else(|| posture("previous_posture"));
-    }
-    posture("current_posture")
-        .or_else(|| posture("desired_posture"))
-        .or_else(|| posture("state"))
 }
 
 fn parse_stored_posture(value: &str) -> Result<Posture, String> {
@@ -555,12 +435,7 @@ impl Run {
         }
         let native = receipt::native(receipt_value);
         let fields = deed_fields(&native)?;
-        // A failed act cannot discard a previously committed armored cast.
-        let cast = if !receipt_value.ok && self.last_cast == Some(Posture::ArmoredWild) {
-            self.last_cast
-        } else {
-            legacy_cast(&native)
-        };
+        let cast = settled_cast(receipt_value, self.last_cast);
         let mut connection = Connection::open_with_flags(&self.database, OpenFlags::SQLITE_OPEN_READ_WRITE)
             .map_err(|error| format!("open state database {:?}: {error}", self.database))?;
         connection
