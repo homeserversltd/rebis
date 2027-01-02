@@ -1,3 +1,3 @@
 # allow-native-lan
 
-Remove `table inet rebis_armored` if present, then verify that the table is absent. Tailscale, other services, routes, and DNS are left untouched.
+Remove the single `table inet rebis_armored`, including its `output` and `input` chains, and verify that the table is absent. Other firewall tables are left untouched. The separate DNS armament runs after this step succeeds.

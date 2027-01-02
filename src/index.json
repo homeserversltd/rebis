@@ -9,7 +9,10 @@
     "entry": "main.rs",
     "cli": "cli.rs",
     "armament": "armament.rs",
+    "dns": "armament/dns.rs",
+    "hyalos": "hyalos.rs",
     "receipt": "receipt.rs",
+    "schema": "schema.rs",
     "state": "state.rs"
   }
 }

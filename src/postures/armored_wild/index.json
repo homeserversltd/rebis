@@ -8,9 +8,6 @@
   },
   "children": ["secure_membrane", "firewall", "dns"],
   "config": {
-    "aliases": [
-      "armored"
-    ],
     "dimensions": ["secure-membrane", "firewall", "dns"]
   }
 }

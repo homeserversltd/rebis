@@ -2,29 +2,29 @@
 
 # Rebis
 
-**Take your HomeTV on the road without trusting hotel Wi-Fi.** Rebis is a single, zero-dependency Rust binary (`rebis`) that holds an appliance in one of two declared network postures — open at home, or locked to Tailscale everywhere else — and never falls back to direct traffic in silence.
+**Take your HomeTV on the road without trusting hotel Wi-Fi.** Rebis is a Rust command-line program that selects and observes one of two network postures: `open-home` for ordinary connectivity and `armored-wild` for Tailscale containment.
 
 ## Why Rebis exists
 
 Most VPN clients fail the wrong way: the tunnel drops, the tray icon turns gray, and the machine quietly dumps every packet onto whatever public network is underneath it.
 
-Rebis puts the firewall in charge instead. In armored mode, an `nftables` kill-switch membrane (`table inet rebis_armored`) allows established flows, loopback, IPv6 link-local, DHCP, and `tailscale0`, and rejects everything else. If Tailscale is not running, Rebis refuses before touching the firewall — and on reboot, a failed armored replay keeps the armored intent until the tunnel is back or you explicitly switch to `open-home`.
+Rebis uses one nftables table, `inet rebis_armored`. Its `output` chain rejects traffic outside the declared exceptions, and its `input` chain drops inbound traffic outside its allowlist. If Tailscale is not ready, Rebis refuses to arm before touching the firewall. A failed boot replay preserves the last armored intent; it does not prove the firewall is active.
 
 ## How it works
 
 ![How Rebis switches posture: Check, Arm, Verify, Fail Closed](assets/how-it-works.png)
 
 1. **Check** — Verify `tailscaled.service`, the `tailscale0` interface, and `BackendState: Running` from `tailscale status --json`.
-2. **Arm** — Load `table inet rebis_armored` through `nft` (directly as root, or `sudo -n nft` for non-root callers).
-3. **Verify** — Confirm the firewall table and Tailscale readiness are actually live.
-4. **Fail closed** — Block traffic if the check fails; never drop silently onto open Wi-Fi.
+2. **Arm** — Replace `table inet rebis_armored` in one nftables transaction and verify table presence and Tailscale readiness.
+3. **Route DNS** — With active `systemd-resolved`, route default DNS through `tailscale0` and verify that active native links no longer supply defaults or routing domains. If `resolvectl` is missing or the resolver is inactive, skip the DNS step.
+4. **Read the receipt** — A failure names the step that could not be verified. A DNS failure after arming does not remove the firewall table.
 
 ## Two declared postures
 
-- **`open-home`** (`local`) — Removes only `table inet rebis_armored`. Works on any network, leaves other firewall tables untouched, and never starts, stops, or reconfigures Tailscale.
-- **`armored-wild`** (`armored`) — Requires a running Tailscale interface, loads the `nftables` kill-switch membrane, and rejects all outbound traffic outside `tailscale0` (plus established/related flows, loopback, IPv6 link-local, and DHCP UDP 67/68).
+- **`open-home`** — Removes the Rebis table without touching other tables and restores native default DNS when the resolver is active. It does not start or stop Tailscale.
+- **`armored-wild`** — Requires Tailscale readiness, installs the [input and output policy](src/postures/armored_wild/firewall/README.md), then applies the [armored DNS policy](src/postures/armored_wild/README.md).
 
-Rebis does not enroll or connect Tailscale for you; `rebis local` is always the explicit way to lift the armored membrane.
+Rebis does not enroll or connect Tailscale for you. Pass the posture name as the command to select it explicitly. To lift the firewall restriction, run `rebis open-home` and read the receipt.
 
 ## Quick look
 
@@ -32,12 +32,10 @@ Rebis does not enroll or connect Tailscale for you; `rebis local` is always the 
 # Inspect live posture, last cast, replay state, and Tailscale status as JSON
 rebis status
 
-# Preview the ordered steps without changing the firewall
-rebis plan armored
+# Preview the ordered steps without changing the firewall or DNS
+rebis plan armored-wild
 
-# Switch posture or flip between open-home and armored-wild
-rebis armored
-rebis local
+# Flip between open-home and armored-wild
 rebis toggle
 
 # Read the latest transition receipt or replay the last cast after boot

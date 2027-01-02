@@ -14,8 +14,8 @@ pub fn children() -> Vec<Box<dyn Armament>> {
 
 pub fn rollback_result(ok: bool) -> &'static str {
     if ok {
-        "run `rebis local` to remove the Rebis firewall restriction"
+        "run `rebis open-home` to remove the Rebis firewall restriction"
     } else {
-        "armored posture not verified; inspect the failed step or run `rebis local` to remove the restriction"
+        "armored posture not verified; inspect the failed step or run `rebis open-home` to remove the restriction"
     }
 }

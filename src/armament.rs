@@ -44,7 +44,7 @@ pub struct ExecutionContext {
 }
 
 impl ExecutionContext {
-    pub fn new(mode: ExecutionMode, _state_dir: &Path) -> Self {
+    pub fn new(mode: ExecutionMode) -> Self {
         Self { mode }
     }
 }

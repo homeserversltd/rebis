@@ -8,9 +8,6 @@
   },
   "children": ["firewall", "dns"],
   "config": {
-    "aliases": [
-      "local"
-    ],
     "dimensions": ["firewall", "dns"]
   }
 }

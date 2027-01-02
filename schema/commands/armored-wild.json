@@ -6,9 +6,6 @@
     "armored-wild"
   ],
   "mutation_allowed": true,
-  "cli_aliases": [
-    "armored"
-  ],
   "returns": {
     "receipt_schema": "rebis.receipt.v1"
   },

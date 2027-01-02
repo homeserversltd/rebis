@@ -33,14 +33,12 @@ pub fn build(
     desired: Posture,
     previous: Option<Posture>,
     write_mode: bool,
-    state_dir: &std::path::Path,
 ) -> Receipt {
     build_with_id(
         action,
         desired,
         previous,
         write_mode,
-        state_dir,
         transition_id(action, desired),
     )
 }
@@ -50,7 +48,6 @@ pub fn build_with_id(
     desired: Posture,
     previous: Option<Posture>,
     write_mode: bool,
-    state_dir: &std::path::Path,
     transition_id: String,
 ) -> Receipt {
     let mode_kind = if write_mode {
@@ -58,7 +55,7 @@ pub fn build_with_id(
     } else {
         ExecutionMode::PlanOnly
     };
-    let context = ExecutionContext::new(mode_kind, state_dir);
+    let context = ExecutionContext::new(mode_kind);
     let transition = armament::run_transition(postures::children_for(desired), &context);
     let mode = match mode_kind {
         ExecutionMode::PlanOnly => "plan-only",

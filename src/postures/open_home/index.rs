@@ -13,8 +13,8 @@ pub fn children() -> Vec<Box<dyn Armament>> {
 
 pub fn rollback_result(ok: bool) -> &'static str {
     if ok {
-        "open-home removes only the Rebis-owned nftables tables"
+        "open-home removes only the Rebis-owned nftables table"
     } else {
-        "local restore failed; inspect receipt before changing posture again"
+        "open-home restore failed; inspect receipt before changing posture again"
     }
 }

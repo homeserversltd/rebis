@@ -68,12 +68,10 @@ impl Posture {
 
 pub fn parse(value: &str) -> Result<Posture, String> {
     match value {
-        "open-home" | "local" => Ok(Posture::OpenHome),
-        "armored-wild" | "armored" => {
-            Ok(Posture::ArmoredWild)
-        }
+        "open-home" => Ok(Posture::OpenHome),
+        "armored-wild" => Ok(Posture::ArmoredWild),
         other => Err(format!(
-            "unknown posture {other:?}; expected local/open-home or armored/armored-wild"
+            "unknown posture {other:?}; expected open-home or armored-wild"
         )),
     }
 }
@@ -82,31 +80,5 @@ pub fn children_for(posture: Posture) -> Vec<Box<dyn crate::armament::Armament>>
     match posture {
         Posture::OpenHome => open_home::children(),
         Posture::ArmoredWild => armored_wild::children(),
-    }
-}
-
-pub fn registered_postures() -> &'static [Posture] {
-    &[Posture::OpenHome, Posture::ArmoredWild]
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn side_a_and_side_b_are_registered_in_order() {
-        let names = registered_postures()
-            .iter()
-            .map(|posture| posture.canonical())
-            .collect::<Vec<_>>();
-        assert_eq!(names, vec!["open-home", "armored-wild"]);
-    }
-
-    #[test]
-    fn aliases_parse_to_two_canonical_postures() {
-        assert_eq!(parse("local").unwrap(), Posture::OpenHome);
-        assert_eq!(parse("armored").unwrap(), Posture::ArmoredWild);
-        assert!(parse(&format!("{}-{}", "lab", "lock")).is_err());
-        assert!(parse("open-home-pending-check-in").is_err());
     }
 }

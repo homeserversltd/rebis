@@ -6,9 +6,6 @@
     "open-home"
   ],
   "mutation_allowed": true,
-  "cli_aliases": [
-    "local"
-  ],
   "returns": {
     "receipt_schema": "rebis.receipt.v1"
   },

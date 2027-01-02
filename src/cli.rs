@@ -7,9 +7,7 @@ const HELP: &[&str] = &["help", "--help", "-h"];
 const ALKAHEST: &str = "alkahest";
 
 fn names(seat: &Value) -> impl Iterator<Item = &str> {
-    ["cli_tokens", "cli_aliases"].into_iter().flat_map(|field| {
-        seat[field].as_array().into_iter().flatten().filter_map(Value::as_str)
-    })
+    seat["cli_tokens"].as_array().into_iter().flatten().filter_map(Value::as_str)
 }
 
 fn lookup(name: &str) -> Option<&'static str> {
@@ -125,15 +123,15 @@ fn dispatch(state_dir: &Path, verb: &str, arg: Option<&str>) -> Result<Answer, S
                 Some("armored-wild") => Posture::ArmoredWild,
                 _ => return Err("invalid-target-posture".into()),
             };
-            let mut result = receipt::build("plan", desired, observed, false, state_dir);
+            let mut result = receipt::build("plan", desired, observed, false);
             if let Err(error) = probe {
                 result.verified_facts.push(format!("firewall:pre-probe-error: {error}"));
             }
             Ok(Answer::transition(&result, observed.is_some()))
         }
         "boot" => transition(state_dir, "boot-replay", None),
-        "open-home" => transition(state_dir, "local", Some(Posture::OpenHome)),
-        "armored-wild" => transition(state_dir, "armored", Some(Posture::ArmoredWild)),
+        "open-home" => transition(state_dir, "open-home", Some(Posture::OpenHome)),
+        "armored-wild" => transition(state_dir, "armored-wild", Some(Posture::ArmoredWild)),
         "toggle" => transition(state_dir, "toggle", None),
         _ => Err("unknown-command-seat".into()),
     }
@@ -232,7 +230,7 @@ fn transition(state_dir: &Path, action: &str, desired: Option<Posture>) -> Resul
         hyalos::reflect(&interruption.id, &interruption.action, interruption.desired.canonical(),
             false, Some("interrupted-run"), 0);
     }
-    let mut result = receipt::build_with_id(action, desired, observed, true, state_dir, id);
+    let mut result = receipt::build_with_id(action, desired, observed, true, id);
     if let Err(error) = probe {
         result.verified_facts.push(format!("firewall:pre-probe-error: {error}"));
     }
@@ -320,10 +318,8 @@ fn print_help() {
     println!("Rebis selects and observes network postures.\nTransitions change the Rebis firewall; plans do not.\n\nCommands:");
     for seat in schema::commands() {
         let verb = seat["command"].as_str().expect("cooked command name");
-        let aliases = names(seat).filter(|token| *token != verb).collect::<Vec<_>>();
-        let aliases = if aliases.is_empty() { String::new() } else { format!(" ({})", aliases.join(", ")) };
         let arg = if verb == "schema" { " [ID]" } else { "" };
-        println!("  {verb}{arg}{aliases}  {}", seat["six_lines"]["struck"].as_str()
+        println!("  {verb}{arg}  {}", seat["six_lines"]["struck"].as_str()
             .unwrap_or("").trim_start_matches("The Rebis handler performs the command: "));
     }
     println!("  alkahest  read one command envelope from stdin\n  help (--help, -h)  show this guide");
