@@ -56,7 +56,7 @@ pub fn build_with_id(
         ExecutionMode::PlanOnly
     };
     let context = ExecutionContext::new(mode_kind);
-    let transition = armament::run_transition(postures::children_for(desired), &context);
+    let transition = armament::run_transition(postures::children_for(desired, action == "boot-replay"), &context);
     let mode = match mode_kind {
         ExecutionMode::PlanOnly => "plan-only",
         ExecutionMode::Live => "live-two-state",

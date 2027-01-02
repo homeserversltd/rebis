@@ -12,8 +12,9 @@ const ARMORED_TABLE: &str = "rebis_armored";
 const REMOVE_ARMORED_TABLE: &str = "destroy table inet rebis_armored\n";
 const ARMORED_RULESET: &str = r#"table inet rebis_armored {
   chain output {
-    type filter hook output priority -50; policy accept;
-    ct state established,related accept
+    type filter hook output priority -50; policy drop;
+    oifname { "lo", "tailscale0" } ct state established,related accept
+    meta mark & 0x00080000 == 0x00080000 ct state established,related accept
     oifname "lo" accept
     ip6 daddr fe80::/10 accept
     udp dport { 67, 68 } accept
@@ -131,14 +132,19 @@ pub fn run_transition(
     transition
 }
 
-pub(crate) fn prove_secure_membrane() -> StepResult {
+pub(crate) fn prove_secure_membrane(armor_first: bool) -> StepResult {
+    let not_running = if armor_first {
+        "secure-membrane:tailscale-not-running;firewall-installed-before-readiness-check"
+    } else {
+        "secure-membrane:tailscale-not-running;armored-refused-before-firewall"
+    };
     match tailscale_running() {
         Ok(()) => StepResult::verified("secure-membrane:tailscale-running-on-tailscale0"),
-        Err(error) => StepResult::failed("secure-membrane:tailscale-not-running;armored-refused-before-firewall", error),
+        Err(error) => StepResult::failed(not_running, error),
     }
 }
 
-pub(crate) fn apply_armored_nftables() -> StepResult {
+pub(crate) fn apply_armored_nftables(armor_first: bool) -> StepResult {
     // Replace any prior Rebis rules in one transaction, with no unarmored gap.
     if let Err(error) = run_nft_stdin(&format!("{REMOVE_ARMORED_TABLE}{ARMORED_RULESET}")) {
         return StepResult::failed("firewall:nftables-armored-apply-failed", error);
@@ -147,6 +153,9 @@ pub(crate) fn apply_armored_nftables() -> StepResult {
         Ok(true) => {}
         Ok(false) => return StepResult::refused("firewall:rebis-armored-table-not-confirmed"),
         Err(error) => return StepResult::failed("firewall:rebis-armored-table-not-confirmed", error),
+    }
+    if armor_first {
+        return StepResult::verified("firewall:rebis-armored-table-verified");
     }
     if let Err(error) = tailscale_running() {
         return StepResult::failed("firewall:rebis-armored-table-present-but-tailscale-not-running", error);
@@ -158,7 +167,7 @@ pub(crate) fn apply_open_home_nftables() -> StepResult {
     if let Err(error) = run_nft_stdin(REMOVE_ARMORED_TABLE) {
         return StepResult::failed("firewall:nftables-local-removal-failed", error);
     }
-    match armored_table_present() {
+    match armored_table_listed() {
         Ok(false) => StepResult::verified("firewall:rebis-armored-table-absent"),
         Ok(true) => StepResult::refused("firewall:rebis-table-still-present"),
         Err(error) => StepResult::failed("firewall:nftables-table-inventory-unavailable", error),
@@ -184,6 +193,27 @@ fn tailscale_status_running(status_json: &str) -> Result<(), &'static str> {
 }
 
 pub(crate) fn armored_table_present() -> Result<bool, CommandError> {
+    if !armored_table_listed()? {
+        return Ok(false);
+    }
+    let table = command_stdout(nft_command()?.args(["list", "table", "inet", ARMORED_TABLE]))?;
+    // Match each chain's hook, policy, and ordered rules. Checking only the
+    // required rules would miss an extra, overly broad accept.
+    let actual = table.lines().map(str::trim).filter(|line| !line.is_empty());
+    let expected = ARMORED_RULESET.lines().map(str::trim);
+    Ok(actual.map(normalize_nft_line).eq(expected.map(normalize_nft_line)))
+}
+
+fn normalize_nft_line(line: &str) -> Vec<&str> {
+    // nft's listing can omit the optional `type` keyword in this reject rule.
+    let mut tokens: Vec<_> = line.split_ascii_whitespace().collect();
+    if tokens == ["reject", "with", "icmpx", "type", "admin-prohibited"] {
+        tokens.remove(3);
+    }
+    tokens
+}
+
+fn armored_table_listed() -> Result<bool, CommandError> {
     let tables = command_stdout(nft_command()?.args(["list", "tables", "inet"]))?;
     Ok(has_table(&tables, ARMORED_TABLE))
 }

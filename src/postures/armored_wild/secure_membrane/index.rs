@@ -1,6 +1,8 @@
 use crate::armament::{self, Armament, StepResult};
 
-pub struct ArmoredWildSecureMembrane;
+pub struct ArmoredWildSecureMembrane {
+    armor_first: bool,
+}
 
 impl Armament for ArmoredWildSecureMembrane {
     fn name(&self) -> &'static str {
@@ -10,16 +12,20 @@ impl Armament for ArmoredWildSecureMembrane {
         "secure-membrane"
     }
     fn command_shape(&self) -> &'static str {
-        "observe tailscaled.service, tailscale0, and tailscale status --json before changing nftables"
+        if self.armor_first {
+            "observe tailscaled.service, tailscale0, and tailscale status --json after installing armor"
+        } else {
+            "observe tailscaled.service, tailscale0, and tailscale status --json before changing nftables"
+        }
     }
     fn verify_shape(&self) -> &'static str {
         "tailscaled.service active, tailscale0 present, and BackendState is Running"
     }
     fn apply_live(&self) -> StepResult {
-        armament::prove_secure_membrane()
+        armament::prove_secure_membrane(self.armor_first)
     }
 }
 
-pub fn armament() -> Box<dyn Armament> {
-    Box::new(ArmoredWildSecureMembrane)
+pub fn armament(armor_first: bool) -> Box<dyn Armament> {
+    Box::new(ArmoredWildSecureMembrane { armor_first })
 }

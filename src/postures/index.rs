@@ -76,9 +76,9 @@ pub fn parse(value: &str) -> Result<Posture, String> {
     }
 }
 
-pub fn children_for(posture: Posture) -> Vec<Box<dyn crate::armament::Armament>> {
+pub fn children_for(posture: Posture, boot_replay: bool) -> Vec<Box<dyn crate::armament::Armament>> {
     match posture {
         Posture::OpenHome => open_home::children(),
-        Posture::ArmoredWild => armored_wild::children(),
+        Posture::ArmoredWild => armored_wild::children(boot_replay),
     }
 }

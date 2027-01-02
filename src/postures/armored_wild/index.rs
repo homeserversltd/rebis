@@ -8,8 +8,14 @@ pub const SIDE: &str = "side-b";
 pub const ARCHETYPE: &str = "masculine";
 pub const MEANING: &str = "Armored-wild requires running Tailscale and restricts outbound traffic to tailscale0 and the declared firewall exceptions.";
 
-pub fn children() -> Vec<Box<dyn Armament>> {
-    vec![secure_membrane::armament(), firewall::armament(), dns::armament()]
+pub fn children(armor_first: bool) -> Vec<Box<dyn Armament>> {
+    let membrane = secure_membrane::armament(armor_first);
+    let firewall = firewall::armament(armor_first);
+    if armor_first {
+        vec![firewall, membrane, dns::armament()]
+    } else {
+        vec![membrane, firewall, dns::armament()]
+    }
 }
 
 pub fn rollback_result(ok: bool) -> &'static str {

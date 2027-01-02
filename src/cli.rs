@@ -234,7 +234,7 @@ fn transition(state_dir: &Path, action: &str, desired: Option<Posture>) -> Resul
     if let Err(error) = probe {
         result.verified_facts.push(format!("firewall:pre-probe-error: {error}"));
     }
-    if result.failed_dimension.as_deref() == Some("firewall") {
+    if !result.ok {
         result.current_posture = match observed_posture() {
             Ok(live) => Some(live),
             Err(error) => {
@@ -246,7 +246,8 @@ fn transition(state_dir: &Path, action: &str, desired: Option<Posture>) -> Resul
     run.settle(&result)?;
     hyalos::reflect(&result.transition_id, action, desired.canonical(), result.ok,
         result.failed_dimension.as_deref(), started.elapsed().as_millis().min(u128::from(u64::MAX)) as u64);
-    Ok(Answer::transition(&result, observed.is_some()))
+    let firewall_seen = if result.ok { observed.is_some() } else { result.current_posture.is_some() };
+    Ok(Answer::transition(&result, firewall_seen))
 }
 
 fn toggle_target(observed: Option<Posture>) -> Posture {
