@@ -8,14 +8,14 @@
 
 Most VPN clients fail the wrong way: the tunnel drops, the tray icon turns gray, and the machine quietly dumps every packet onto whatever public network is underneath it.
 
-Rebis uses one nftables table, `inet rebis_armored`. Its `output` chain rejects traffic outside the declared exceptions, and its `input` chain drops inbound traffic outside its allowlist. If Tailscale is not ready, Rebis refuses to arm before touching the firewall. A failed boot replay preserves the last armored intent; it does not prove the firewall is active.
+Rebis uses one nftables table, `inet rebis_armored`. Both chains default to drop, and the `output` chain explicitly rejects traffic outside the declared exceptions. An interactive request to arm won't change the firewall if Tailscale is not ready. At boot, when replaying a saved `armored-wild` cast, Rebis installs and verifies the firewall before checking Tailscale readiness. If that check fails, the firewall stays in place, DNS is not changed, and boot replay reports a failure so it can be retried.
 
-## How it works
+## How an interactive switch works
 
 ![How Rebis switches posture: Check, Arm, Verify, Fail Closed](assets/how-it-works.png)
 
 1. **Check** — Verify `tailscaled.service`, the `tailscale0` interface, and `BackendState: Running` from `tailscale status --json`.
-2. **Arm** — Replace `table inet rebis_armored` in one nftables transaction and verify table presence and Tailscale readiness.
+2. **Arm** — Replace `table inet rebis_armored` in one nftables transaction, verify its chains and rules, and recheck Tailscale readiness.
 3. **Route DNS** — With active `systemd-resolved`, route default DNS through `tailscale0` and verify that active native links no longer supply defaults or routing domains. If `resolvectl` is missing or the resolver is inactive, skip the DNS step.
 4. **Read the receipt** — A failure names the step that could not be verified. A DNS failure after arming does not remove the firewall table.
 
